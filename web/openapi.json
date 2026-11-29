@@ -3566,6 +3566,66 @@
         "title": "FriendRequests",
         "type": "object"
       },
+      "GiftCreate": {
+        "properties": {
+          "to": {
+            "maxLength": 320,
+            "minLength": 1,
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "to"
+        ],
+        "title": "GiftCreate",
+        "type": "object"
+      },
+      "GiftRead": {
+        "properties": {
+          "given_at": {
+            "title": "Given At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "given_at"
+        ],
+        "title": "GiftRead",
+        "type": "object"
+      },
+      "Gifts": {
+        "description": "The author's gifts of one published course (at most `limit`).",
+        "properties": {
+          "can_give": {
+            "title": "Can Give",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GiftRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "limit",
+          "can_give"
+        ],
+        "title": "Gifts",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -12223,6 +12283,112 @@
         "summary": "Set Exam Date",
         "tags": [
           "courses"
+        ]
+      }
+    },
+    "/api/v1/courses/{course_id}/gifts": {
+      "get": {
+        "description": "Who the author gave this course to, and whether they can give it (published).",
+        "operationId": "course_gifts_api_v1_courses__course_id__gifts_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Course Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gifts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Course Gifts",
+        "tags": [
+          "marketplace"
+        ]
+      },
+      "post": {
+        "description": "Gives the course to someone by username or email (at most 3 per course).",
+        "operationId": "give_course_api_v1_courses__course_id__gifts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "course_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Course Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GiftCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gifts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Give Course",
+        "tags": [
+          "marketplace"
         ]
       }
     },

@@ -20,6 +20,7 @@ const ICONS: Record<string, IconName> = {
   course_review: "star",
   review_reply: "chat",
   course_sold: "cart",
+  course_gifted: "gift",
   course_new: "store",
   order_refunded: "receipt",
 };
@@ -167,6 +168,7 @@ const KNOWN: Record<string, true> = {
   "notif.kind.course_review": true,
   "notif.kind.review_reply": true,
   "notif.kind.course_sold": true,
+  "notif.kind.course_gifted": true,
   "notif.kind.course_new": true,
   "notif.kind.order_refunded": true,
 };

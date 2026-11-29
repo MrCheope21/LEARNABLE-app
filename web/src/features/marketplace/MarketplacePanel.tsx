@@ -237,6 +237,7 @@ function SalesPage({ courseId, courseTitle, listing }: { courseId: string; cours
       )}
       {listing && listing.price_cents > 0 && <DiscountCodes courseId={courseId} />}
       {listing && status !== "DRAFT" && listing.acquisition_count > 0 && <AnnounceForm courseId={courseId} students={listing.acquisition_count} />}
+      {listing && <GiftBox courseId={courseId} />}
       <ErrorBanner error={save.error ?? publish.error ?? unpublish.error} />
     </section>
   );
@@ -401,6 +402,67 @@ function AnnounceForm({ courseId, students }: { courseId: string; students: numb
         </p>
       )}
       <ErrorBanner error={send.error} />
+    </div>
+  );
+}
+
+/** The author gives the published course to up to three people, by username or email. */
+function GiftBox({ courseId }: { courseId: string }) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const [to, setTo] = useState("");
+  const [given, setGiven] = useState(false);
+  const list = useQuery({ queryKey: ["gifts", courseId], queryFn: () => marketplace.gifts(courseId) });
+  const give = useMutation({
+    mutationFn: () => marketplace.give(courseId, to.trim()),
+    onSuccess: (data) => {
+      queryClient.setQueryData(["gifts", courseId], data);
+      setTo("");
+      setGiven(true);
+    },
+  });
+  const data = list.data;
+  if (!data) return null;
+  const left = data.limit - data.items.length;
+  return (
+    <div className="announce-box gift-box">
+      <h3 className="with-icon">
+        <Icon name="gift" size={18} /> {t("gift.title")}
+      </h3>
+      <p className="hint">{data.can_give ? t("gift.explain", { left, limit: data.limit }) : t("gift.publishFirst")}</p>
+      {data.items.length > 0 && (
+        <ul className="gift-list">
+          {data.items.map((g) => (
+            <li key={`${g.name}-${g.given_at}`}>
+              <Icon name="check" size={14} /> {g.name}
+            </li>
+          ))}
+        </ul>
+      )}
+      {data.can_give && left > 0 && (
+        <form
+          className="inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setGiven(false);
+            if (to.trim()) give.mutate();
+          }}
+        >
+          <label className="sr-only" htmlFor={`gift-${courseId}`}>
+            {t("gift.label")}
+          </label>
+          <input id={`gift-${courseId}`} value={to} maxLength={320} placeholder={t("gift.label")} onChange={(e) => setTo(e.target.value)} />
+          <button type="submit" className="primary" disabled={!to.trim() || give.isPending}>
+            {t("gift.give")}
+          </button>
+        </form>
+      )}
+      {given && (
+        <p className="banner success" role="status">
+          {t("gift.done")}
+        </p>
+      )}
+      <ErrorBanner error={give.error} />
     </div>
   );
 }

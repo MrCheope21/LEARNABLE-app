@@ -294,6 +294,26 @@ class Acquired(BaseModel):
     course_id: UUID
 
 
+class GiftCreate(BaseModel):
+    # The friend's username or email address.
+    to: Annotated[str, Field(min_length=1, max_length=320)]
+
+
+class GiftRead(BaseModel):
+    # How the friend is shown: their display name, else their username.
+    name: str
+    given_at: UTCTimestamp
+
+
+class Gifts(BaseModel):
+    """The author's gifts of one published course (at most `limit`)."""
+
+    items: list[GiftRead]
+    limit: int
+    # Only a published course (free or paid) can be given.
+    can_give: bool
+
+
 class CourseOrigin(BaseModel):
     """On a course reached through the marketplace."""
 

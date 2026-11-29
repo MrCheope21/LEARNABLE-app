@@ -42,6 +42,7 @@ const PATHS = {
   phone: "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2",
   download: "M12 3v12M7 11l5 5 5-5M4 20h16",
   megaphone: "M3 10v4h3l8 5V5l-8 5H3zM17.5 8.5a5 5 0 0 1 0 7",
+  gift: "M3 8h18v4H3V8zM5 12v9h14v-9M12 8v13M12 8S10.5 3 8 3.5 6.5 8 12 8zM12 8s1.5-5 4-4.5S17.5 8 12 8z",
   skip: "M5 5l9 7-9 7V5zM18 5v14",
   bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z",
 } as const;

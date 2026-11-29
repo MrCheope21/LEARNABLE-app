@@ -439,6 +439,10 @@ export const marketplace = {
     call(api.DELETE("/api/v1/marketplace/listings/{listing_id}/review", { params: { path: { listing_id: listingId } } })),
   replyToReview: (reviewId: Id, reply: string) =>
     call(api.PUT("/api/v1/marketplace/reviews/{review_id}/reply", { params: { path: { review_id: reviewId } }, body: { reply } })),
+  /** Who the author gave the course to (at most 3), and whether it can be given (published). */
+  gifts: (courseId: Id) => call(api.GET("/api/v1/courses/{course_id}/gifts", { params: { path: { course_id: courseId } } })),
+  give: (courseId: Id, to: string) =>
+    call(api.POST("/api/v1/courses/{course_id}/gifts", { params: { path: { course_id: courseId } }, body: { to } })),
 };
 
 export type Period = Schemas["Period"];

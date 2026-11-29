@@ -1373,4 +1373,11 @@ export const hi: Messages = {
   "qimage.replace": "चित्र बदलें",
   "qimage.remove": "चित्र हटाएँ",
   "qimage.alt": "प्रश्न का चित्र",
+  "gift.title": "कोर्स उपहार दें",
+  "gift.explain": "उपयोगकर्ता नाम या ईमेल से अधिकतम {limit} लोगों को दें। {left} बाकी।",
+  "gift.publishFirst": "उपहार देने के लिए कोर्स को मार्केटप्लेस पर प्रकाशित करें (मुफ़्त भी चलेगा)।",
+  "gift.label": "उपयोगकर्ता नाम या ईमेल",
+  "gift.give": "उपहार दें",
+  "gift.done": "उपहार दिया गया: कोर्स अब उनके कोर्स में है।",
+  "notif.kind.course_gifted": "{who} ने आपको “{title}” उपहार में दिया",
 };

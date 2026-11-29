@@ -1162,6 +1162,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/gifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Course Gifts
+         * @description Who the author gave this course to, and whether they can give it (published).
+         */
+        get: operations["course_gifts_api_v1_courses__course_id__gifts_get"];
+        put?: never;
+        /**
+         * Give Course
+         * @description Gives the course to someone by username or email (at most 3 per course).
+         */
+        post: operations["give_course_api_v1_courses__course_id__gifts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/leaderboard": {
         parameters: {
             query?: never;
@@ -4006,6 +4030,30 @@ export interface components {
             incoming: components["schemas"]["Person"][];
             /** Outgoing */
             outgoing: components["schemas"]["Person"][];
+        };
+        /** GiftCreate */
+        GiftCreate: {
+            /** To */
+            to: string;
+        };
+        /** GiftRead */
+        GiftRead: {
+            /** Given At */
+            given_at: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * Gifts
+         * @description The author's gifts of one published course (at most `limit`).
+         */
+        Gifts: {
+            /** Can Give */
+            can_give: boolean;
+            /** Items */
+            items: components["schemas"]["GiftRead"][];
+            /** Limit */
+            limit: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -8215,6 +8263,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CourseRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    course_gifts_api_v1_courses__course_id__gifts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gifts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    give_course_api_v1_courses__course_id__gifts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiftCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gifts"];
                 };
             };
             /** @description Validation Error */

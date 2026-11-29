@@ -1372,4 +1372,11 @@ export const es: Messages = {
   "qimage.replace": "Reemplazar imagen",
   "qimage.remove": "Quitar imagen",
   "qimage.alt": "Imagen de la pregunta",
+  "gift.title": "Regala el curso",
+  "gift.explain": "Regálalo hasta a {limit} personas con su nombre de usuario o email. Quedan {left}.",
+  "gift.publishFirst": "Publica el curso en el marketplace (puede ser gratis) para regalarlo.",
+  "gift.label": "Nombre de usuario o email",
+  "gift.give": "Regalar",
+  "gift.done": "Regalado: el curso ya está entre sus cursos.",
+  "notif.kind.course_gifted": "{who} te ha regalado «{title}»",
 };

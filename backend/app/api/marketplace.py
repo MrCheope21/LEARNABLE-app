@@ -19,6 +19,8 @@ from app.schemas.marketplace import (
     Announcement,
     Category,
     CourseOrigin,
+    GiftCreate,
+    Gifts,
     Level,
     ListingDetail,
     ListingInfo,
@@ -237,3 +239,26 @@ def announce(
     if listing is not None:
         _email_update(db, background, sender, listing.id, listing.title, payload.message)
     return Announced(recipients=told)
+
+
+@router.get("/courses/{course_id}/gifts", response_model=Gifts)
+def course_gifts(course_id: uuid.UUID, db: Session = DB, user: User = CurrentUser) -> Gifts:
+    """Who the author gave this course to, and whether they can give it (published)."""
+    return marketplace.gifts(db, user.id, course_id)
+
+
+@router.post(
+    "/courses/{course_id}/gifts",
+    response_model=Gifts,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(per_user("course_gift", 20, 3600))],
+)
+def give_course(
+    course_id: uuid.UUID,
+    payload: GiftCreate,
+    db: Session = DB,
+    user: User = CurrentUser,
+    storage: DocumentStorage = Storage,
+) -> Gifts:
+    """Gives the course to someone by username or email (at most 3 per course)."""
+    return marketplace.give(db, storage, user.id, course_id, payload.to)

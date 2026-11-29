@@ -1372,4 +1372,11 @@ export const ja: Messages = {
   "qimage.replace": "画像を差し替え",
   "qimage.remove": "画像を削除",
   "qimage.alt": "問題の画像",
+  "gift.title": "コースを贈る",
+  "gift.explain": "ユーザー名またはメールで最大 {limit} 人に贈れます。残り {left}。",
+  "gift.publishFirst": "贈るには、コースをマーケットプレイスに公開してください（無料でも可）。",
+  "gift.label": "ユーザー名またはメール",
+  "gift.give": "贈る",
+  "gift.done": "贈りました：相手のコースに追加されました。",
+  "notif.kind.course_gifted": "{who} さんが「{title}」を贈りました",
 };

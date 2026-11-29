@@ -38,6 +38,8 @@ from app.schemas.marketplace import (
     Category,
     ChapterSize,
     CourseOrigin,
+    GiftRead,
+    Gifts,
     Level,
     ListingDetail,
     ListingInfo,
@@ -653,6 +655,107 @@ def grant(
     acquisition.course_id = course.id
     db.flush()
     return course.id
+
+
+# An author may give each of their published courses to this many people (owner decision,
+# 2026-11-29): enough for friends or a tutor's students, not a way around selling it.
+GIFTS_PER_COURSE = 3
+
+
+def _gift_listing(
+    db: Session, user_id: uuid.UUID, course_id: uuid.UUID
+) -> MarketplaceListing | None:
+    course = get_owned_course(db, user_id, course_id)
+    if course.marketplace_listing_id is not None:
+        raise ConflictError(
+            "Only the author can give a course.", details={"reason": "not_the_author"}
+        )
+    return db.scalar(
+        select(MarketplaceListing).where(MarketplaceListing.source_course_id == course.id)
+    )
+
+
+def gifts(db: Session, user_id: uuid.UUID, course_id: uuid.UUID) -> Gifts:
+    listing = _gift_listing(db, user_id, course_id)
+    if listing is None:
+        return Gifts(items=[], limit=GIFTS_PER_COURSE, can_give=False)
+    rows = db.execute(
+        select(MarketplaceAcquisition, User)
+        .join(User, User.id == MarketplaceAcquisition.user_id)
+        .where(
+            MarketplaceAcquisition.listing_id == listing.id,
+            MarketplaceAcquisition.gifted_by_id == user_id,
+        )
+        .order_by(MarketplaceAcquisition.acquired_at)
+    ).all()
+    return Gifts(
+        items=[
+            GiftRead(name=friend.display_name or friend.username or "?", given_at=row.acquired_at)
+            for row, friend in rows
+        ],
+        limit=GIFTS_PER_COURSE,
+        can_give=listing.status == PUBLISHED,
+    )
+
+
+def give(
+    db: Session, storage: DocumentStorage, user_id: uuid.UUID, course_id: uuid.UUID, to: str
+) -> Gifts:
+    """The author gives one of their published courses to someone (by username or email): it
+    lands in that person's courses, kept in sync like any marketplace course, and they're told.
+    Never shows whether an address has an account (404 the same either way)."""
+    listing = _gift_listing(db, user_id, course_id)
+    if listing is None or listing.status != PUBLISHED:
+        raise ConflictError(
+            "Publish the course on the marketplace first (it can be free).",
+            details={"reason": "not_published"},
+        )
+    handle = to.strip()
+    friend = db.scalar(
+        select(User).where(
+            User.is_active.is_(True),
+            or_(
+                func.lower(User.email) == handle.lower(),
+                func.lower(User.username) == handle.lstrip("@").lower(),
+            ),
+        )
+    )
+    if friend is None:
+        raise NotFoundError("No one with this username or email.", details={"reason": "no_user"})
+    if friend.id == user_id:
+        raise ConflictError("This is your own course.", details={"reason": "own_listing"})
+    given = db.scalar(
+        select(func.count())
+        .select_from(MarketplaceAcquisition)
+        .where(
+            MarketplaceAcquisition.listing_id == listing.id,
+            MarketplaceAcquisition.gifted_by_id == user_id,
+        )
+    )
+    if (given or 0) >= GIFTS_PER_COURSE:
+        raise ConflictError(
+            f"You can give this course to {GIFTS_PER_COURSE} people at most.",
+            details={"reason": "gift_limit"},
+        )
+    if _acquisition(db, friend.id, listing.id) is not None:
+        raise ConflictError(
+            "They already have this course.", details={"reason": "already_acquired"}
+        )
+    grant(db, storage, friend.id, listing, price_cents=0)
+    acquisition = _acquisition(db, friend.id, listing.id)
+    if acquisition is None:  # grant() has just added it
+        raise NotFoundError("Listing not found")
+    acquisition.gifted_by_id = user_id
+    notifications.notify(
+        db,
+        friend.id,
+        "course_gifted",
+        actor_id=user_id,
+        data={"listing_id": str(listing.id), "title": listing.title},
+        link=f"/courses/{acquisition.course_id}",
+    )
+    db.commit()
+    return gifts(db, user_id, course_id)
 
 
 def revoke(db: Session, user_id: uuid.UUID, listing: MarketplaceListing) -> list[str]:

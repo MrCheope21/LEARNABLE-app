@@ -1372,6 +1372,13 @@ export const en = {
   "qimage.replace": "Replace picture",
   "qimage.remove": "Remove picture",
   "qimage.alt": "Picture for the question",
+  "gift.title": "Give this course",
+  "gift.explain": "Give it to up to {limit} people by username or email. {left} left.",
+  "gift.publishFirst": "Publish the course on the marketplace (it can be free) to give it to someone.",
+  "gift.label": "Username or email",
+  "gift.give": "Give",
+  "gift.done": "Given: the course is now in their courses.",
+  "notif.kind.course_gifted": "{who} gave you “{title}”",
 } as const;
 
 export type MessageKey = keyof typeof en;

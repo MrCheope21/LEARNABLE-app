@@ -98,6 +98,8 @@ class MarketplaceAcquisition(Base):
     )
     price_cents: Mapped[int] = mapped_column(Integer, default=0)
     acquired_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+    # Given by the author as a gift (at most GIFTS_PER_COURSE per course), not bought or taken.
+    gifted_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
 
 
 class MarketplaceReview(Base):

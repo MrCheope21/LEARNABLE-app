@@ -1373,4 +1373,11 @@ export const zh: Messages = {
   "qimage.replace": "替换图片",
   "qimage.remove": "移除图片",
   "qimage.alt": "题目图片",
+  "gift.title": "赠送课程",
+  "gift.explain": "可通过用户名或邮箱赠送给最多 {limit} 人。还剩 {left} 次。",
+  "gift.publishFirst": "先在市场发布课程（可免费）才能赠送。",
+  "gift.label": "用户名或邮箱",
+  "gift.give": "赠送",
+  "gift.done": "已赠送：课程已在对方的课程中。",
+  "notif.kind.course_gifted": "{who} 送给你「{title}」",
 };

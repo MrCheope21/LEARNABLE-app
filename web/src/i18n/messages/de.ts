@@ -1372,4 +1372,11 @@ export const de: Messages = {
   "qimage.replace": "Bild ersetzen",
   "qimage.remove": "Bild entfernen",
   "qimage.alt": "Bild zur Frage",
+  "gift.title": "Kurs verschenken",
+  "gift.explain": "Verschenke ihn an bis zu {limit} Personen per Benutzername oder E-Mail. Noch {left}.",
+  "gift.publishFirst": "Veröffentliche den Kurs im Marktplatz (auch kostenlos), um ihn zu verschenken.",
+  "gift.label": "Benutzername oder E-Mail",
+  "gift.give": "Verschenken",
+  "gift.done": "Verschenkt: Der Kurs ist jetzt in den Kursen der Person.",
+  "notif.kind.course_gifted": "{who} hat dir „{title}“ geschenkt",
 };

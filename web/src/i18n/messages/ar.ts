@@ -1373,4 +1373,11 @@ export const ar: Messages = {
   "qimage.replace": "استبدال الصورة",
   "qimage.remove": "إزالة الصورة",
   "qimage.alt": "صورة السؤال",
+  "gift.title": "أهدِ الدورة",
+  "gift.explain": "أهدها إلى {limit} أشخاص كحد أقصى باسم المستخدم أو البريد الإلكتروني. المتبقي {left}.",
+  "gift.publishFirst": "انشر الدورة في المتجر (يمكن أن تكون مجانية) لتتمكن من إهدائها.",
+  "gift.label": "اسم المستخدم أو البريد الإلكتروني",
+  "gift.give": "أهدِ",
+  "gift.done": "تم الإهداء: أصبحت الدورة ضمن دوراته.",
+  "notif.kind.course_gifted": "أهداك {who} دورة «{title}»",
 };
