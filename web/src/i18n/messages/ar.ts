@@ -1382,4 +1382,13 @@ export const ar: Messages = {
   "notif.kind.course_gifted": "أهداك {who} دورة «{title}»",
   "mkt.priorities": "الأهم",
   "mkt.prioritiesHint": "الأولوية التي حددها المؤلف لكل سؤال: {essential} من {total} أساسية.",
+  "mkt.studyLevel": "المرحلة الدراسية",
+  "studyLevel.middle_school": "المرحلة المتوسطة",
+  "studyLevel.high_school": "المرحلة الثانوية",
+  "studyLevel.bachelor": "الجامعة، البكالوريوس",
+  "studyLevel.master": "الجامعة، الماجستير",
+  "studyLevel.state_exam": "امتحان الترخيص المهني",
+  "studyLevel.public_competition": "مسابقة الوظيفة العامة",
+  "studyLevel.professional": "التدريب المهني",
+  "studyLevel.general": "أخرى / عام",
 };

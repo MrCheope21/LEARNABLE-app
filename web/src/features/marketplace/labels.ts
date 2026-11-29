@@ -20,3 +20,4 @@ export const categoryIcon: Record<Schemas["Category"], IconName> = {
 
 export const CATEGORIES = Object.keys(categoryIcon) as Schemas["Category"][];
 export const LEVELS: Schemas["Level"][] = ["all", "beginner", "intermediate", "advanced"];
+export const STUDY_LEVELS: Schemas["StudyLevel"][] = ["middle_school", "high_school", "bachelor", "master", "state_exam", "public_competition", "professional", "general"];

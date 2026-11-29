@@ -1382,4 +1382,13 @@ export const hi: Messages = {
   "notif.kind.course_gifted": "{who} ने आपको “{title}” उपहार में दिया",
   "mkt.priorities": "सबसे ज़रूरी क्या है",
   "mkt.prioritiesHint": "लेखक ने हर प्रश्न को जो प्राथमिकता दी: {total} में से {essential} ज़रूरी हैं।",
+  "mkt.studyLevel": "अध्ययन स्तर",
+  "studyLevel.middle_school": "माध्यमिक विद्यालय",
+  "studyLevel.high_school": "उच्च माध्यमिक",
+  "studyLevel.bachelor": "विश्वविद्यालय, स्नातक",
+  "studyLevel.master": "विश्वविद्यालय, स्नातकोत्तर",
+  "studyLevel.state_exam": "व्यावसायिक लाइसेंस परीक्षा",
+  "studyLevel.public_competition": "सरकारी प्रतियोगी परीक्षा",
+  "studyLevel.professional": "व्यावसायिक प्रशिक्षण",
+  "studyLevel.general": "अन्य / सामान्य",
 };

@@ -33,6 +33,7 @@ from app.schemas.marketplace import (
     MyListing,
     ReviewReply,
     ReviewWrite,
+    StudyLevel,
 )
 from app.services import marketplace
 from app.services.courses.service import get_owned_course
@@ -81,6 +82,7 @@ def browse(
     language: str | None = Query(default=None, max_length=16),
     size: ListingSize | None = None,
     level: Level | None = None,
+    study_level: StudyLevel | None = None,
     price: ListingPrice | None = None,
     sort: ListingSort = ListingSort.POPULAR,
     limit: int = Query(default=50, ge=1, le=100),
@@ -95,6 +97,7 @@ def browse(
         language=language,
         size=size,
         level=level,
+        study_level=study_level,
         price=price,
         sort=sort,
         limit=limit,

@@ -1381,4 +1381,13 @@ export const ja: Messages = {
   "notif.kind.course_gifted": "{who} さんが「{title}」を贈りました",
   "mkt.priorities": "特に大切なこと",
   "mkt.prioritiesHint": "作者が各問題に付けた優先度：{total} 問中 {essential} 問が必須です。",
+  "mkt.studyLevel": "学習段階",
+  "studyLevel.middle_school": "中学校",
+  "studyLevel.high_school": "高校",
+  "studyLevel.bachelor": "大学（学士）",
+  "studyLevel.master": "大学院（修士）",
+  "studyLevel.state_exam": "国家資格試験",
+  "studyLevel.public_competition": "公務員試験",
+  "studyLevel.professional": "職業研修",
+  "studyLevel.general": "その他・一般",
 };

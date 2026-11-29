@@ -405,6 +405,7 @@ export type ListingFilters = {
   language?: string;
   size?: "small" | "medium" | "large";
   level?: Schemas["Level"];
+  study_level?: Schemas["StudyLevel"];
   price?: "free" | "paid";
   sort?: Schemas["ListingSort"];
 };

@@ -10,6 +10,7 @@ const CLASSIFICATIONS = ["CORRECT", "PARTIALLY_CORRECT", "MISCONCEPTION", "WRONG
 const ROLES = ["CORE_TRAINABLE", "SUPPORTING_TRAINABLE", "COMMON_TRAP", "INFORMATIONAL", "REFERENCE", "OPTIONAL_EXTENSION"] as const;
 const CATEGORIES = ["law", "economics_business", "accounting_finance", "medicine_health", "sciences", "mathematics", "engineering", "computer_science", "languages", "humanities", "arts", "professional_exams", "other"] as const;
 const LEVELS = ["all", "beginner", "intermediate", "advanced"] as const;
+const STUDY_LEVELS = ["middle_school", "high_school", "bachelor", "master", "state_exam", "public_competition", "professional", "general"] as const;
 const SIZES = ["small", "medium", "large"] as const;
 const SORTS = ["popular", "best_rated", "newest", "largest"] as const;
 
@@ -38,6 +39,7 @@ export function useLabels() {
       roleLabel: names<Schemas["LearningItemRole"]>(ROLES, "role"),
       categoryLabel: names<Schemas["Category"]>(CATEGORIES, "category"),
       levelLabel: names<Schemas["Level"]>(LEVELS, "level"),
+      studyLevelLabel: names<Schemas["StudyLevel"]>(STUDY_LEVELS, "studyLevel"),
       sizeLabel: names<"small" | "medium" | "large">(SIZES, "size"),
       sortLabel: names<Schemas["ListingSort"]>(SORTS, "sort"),
       priorityLabel: { 1: t("priority.1"), 2: t("priority.2"), 3: t("priority.3"), 4: t("priority.4"), 5: t("priority.5") } as Record<number, string>,

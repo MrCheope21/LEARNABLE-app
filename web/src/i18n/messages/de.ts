@@ -1381,4 +1381,13 @@ export const de: Messages = {
   "notif.kind.course_gifted": "{who} hat dir „{title}“ geschenkt",
   "mkt.priorities": "Was am wichtigsten ist",
   "mkt.prioritiesHint": "Die Priorität, die der Autor jeder Frage gegeben hat: {essential} von {total} sind essenziell.",
+  "mkt.studyLevel": "Bildungsstufe",
+  "studyLevel.middle_school": "Sekundarstufe I",
+  "studyLevel.high_school": "Gymnasium / Oberstufe",
+  "studyLevel.bachelor": "Universität, Bachelor",
+  "studyLevel.master": "Universität, Master",
+  "studyLevel.state_exam": "Staatsexamen / Berufszulassung",
+  "studyLevel.public_competition": "Auswahlverfahren öffentlicher Dienst",
+  "studyLevel.professional": "Berufliche Weiterbildung",
+  "studyLevel.general": "Sonstiges / allgemein",
 };

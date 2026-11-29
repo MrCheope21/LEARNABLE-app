@@ -7,18 +7,18 @@ import { ErrorBanner } from "../../components/QueryState";
 import { Icon } from "../../components/Icon";
 import { useLabels } from "../../components/useLabels";
 import { useI18n } from "../../i18n";
-import { CATEGORIES, LEVELS } from "./labels";
+import { CATEGORIES, LEVELS, STUDY_LEVELS } from "./labels";
 
 export const MARKETPLACE_ANCHOR = "#marketplace-page";
 
 type Info = Schemas["ListingInfo"];
 type MyListing = Schemas["MyListing"];
 
-const EMPTY: Info = { title: "", subtitle: "", description: "", outcomes: [], audience: "", level: "all", category: "other", tags: [], price_cents: 0, preview_count: 0 };
+const EMPTY: Info = { title: "", subtitle: "", description: "", outcomes: [], audience: "", level: "all", study_level: "general", category: "other", tags: [], price_cents: 0, preview_count: 0 };
 
 function infoOf(listing: MyListing): Info {
-  const { title, subtitle, description, outcomes, audience, level, category, tags, price_cents, preview_count } = listing;
-  return { title, subtitle, description, outcomes, audience, level, category, tags, price_cents, preview_count };
+  const { title, subtitle, description, outcomes, audience, level, study_level, category, tags, price_cents, preview_count } = listing;
+  return { title, subtitle, description, outcomes, audience, level, study_level, category, tags, price_cents, preview_count };
 }
 
 /**
@@ -48,7 +48,7 @@ export function MarketplacePanel({ courseId, courseTitle }: { courseId: string; 
 
 function SalesPage({ courseId, courseTitle, listing }: { courseId: string; courseTitle: string; listing: MyListing | null }) {
   const { t } = useI18n();
-  const { categoryLabel, levelLabel, count } = useLabels();
+  const { categoryLabel, levelLabel, studyLevelLabel, count } = useLabels();
   const queryClient = useQueryClient();
   // "Publish to the marketplace" links here (#marketplace-page): open the editor and show it.
   const { hash } = useLocation();
@@ -169,6 +169,16 @@ function SalesPage({ courseId, courseTitle, listing }: { courseId: string; cours
                 {LEVELS.map((l) => (
                   <option key={l} value={l}>
                     {levelLabel[l]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("mkt.studyLevel")}
+              <select value={info.study_level ?? "general"} onChange={(e) => set({ study_level: e.target.value as Info["study_level"] })}>
+                {STUDY_LEVELS.map((l) => (
+                  <option key={l} value={l}>
+                    {studyLevelLabel[l]}
                   </option>
                 ))}
               </select>

@@ -60,6 +60,19 @@ class Level(StrEnum):
     ADVANCED = "advanced"
 
 
+class StudyLevel(StrEnum):
+    """Who studies with it, by school stage (owner's list, 2026-11-29)."""
+
+    MIDDLE_SCHOOL = "middle_school"
+    HIGH_SCHOOL = "high_school"
+    BACHELOR = "bachelor"
+    MASTER = "master"
+    STATE_EXAM = "state_exam"
+    PUBLIC_COMPETITION = "public_competition"
+    PROFESSIONAL = "professional"
+    GENERAL = "general"
+
+
 Outcome = Annotated[str, Field(min_length=1, max_length=200)]
 
 
@@ -77,6 +90,7 @@ class ListingInfo(InputModel):
     # Who it's for, e.g. "Candidates for the chartered accountant exam (first session)".
     audience: Annotated[str, Field(max_length=1000)] = ""
     level: Level = Level.ALL
+    study_level: StudyLevel = StudyLevel.GENERAL
     category: Category
     tags: list[Tag] = Field(default_factory=list, max_length=8)
     # In cents of a euro; 0 is free. A price needs payments set up (GET /payments/payout).
@@ -238,6 +252,7 @@ class ListingSummary(BaseModel):
     outcomes: list[str]
     audience: str
     level: Level
+    study_level: StudyLevel = StudyLevel.GENERAL
     category: Category
     language: str
     tags: list[str]

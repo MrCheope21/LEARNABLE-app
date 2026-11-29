@@ -4727,6 +4727,10 @@
             "title": "Status",
             "type": "string"
           },
+          "study_level": {
+            "$ref": "#/components/schemas/StudyLevel",
+            "default": "general"
+          },
           "subtitle": {
             "title": "Subtitle",
             "type": "string"
@@ -4838,6 +4842,10 @@
             "title": "Price Cents",
             "type": "integer"
           },
+          "study_level": {
+            "$ref": "#/components/schemas/StudyLevel",
+            "default": "general"
+          },
           "subtitle": {
             "default": "",
             "maxLength": 200,
@@ -4919,6 +4927,10 @@
             "const": true,
             "title": "Rights Confirmed",
             "type": "boolean"
+          },
+          "study_level": {
+            "$ref": "#/components/schemas/StudyLevel",
+            "default": "general"
           },
           "subtitle": {
             "default": "",
@@ -5183,6 +5195,10 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "study_level": {
+            "$ref": "#/components/schemas/StudyLevel",
+            "default": "general"
           },
           "subtitle": {
             "title": "Subtitle",
@@ -5541,6 +5557,10 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "study_level": {
+            "$ref": "#/components/schemas/StudyLevel",
+            "default": "general"
           },
           "subtitle": {
             "title": "Subtitle",
@@ -7868,6 +7888,21 @@
         ],
         "title": "StreakDay",
         "type": "object"
+      },
+      "StudyLevel": {
+        "description": "Who studies with it, by school stage (owner's list, 2026-11-29).",
+        "enum": [
+          "middle_school",
+          "high_school",
+          "bachelor",
+          "master",
+          "state_exam",
+          "public_competition",
+          "professional",
+          "general"
+        ],
+        "title": "StudyLevel",
+        "type": "string"
       },
       "StudyState": {
         "description": "docs/PROJECT_SPEC.md \u00a722 \u2014 does NOT represent memory strength.",
@@ -15320,6 +15355,22 @@
                 }
               ],
               "title": "Level"
+            }
+          },
+          {
+            "in": "query",
+            "name": "study_level",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StudyLevel"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Study Level"
             }
           },
           {

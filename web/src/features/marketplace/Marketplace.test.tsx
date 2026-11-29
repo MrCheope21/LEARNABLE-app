@@ -17,6 +17,7 @@ const summary: Schemas["ListingSummary"] = {
   outcomes: ["Definire l'imprenditore"],
   audience: "Candidati all'esame da commercialista",
   level: "intermediate",
+  study_level: "state_exam",
   category: "law",
   language: "it",
   tags: ["diritto"],
@@ -79,7 +80,7 @@ describe("marketplace", () => {
     renderApp("/marketplace");
 
     expect(await screen.findByText("Diritto commerciale: l'imprenditore")).toBeInTheDocument();
-    expect(screen.getByText(/120 questions · 2 chapters · Intermediate · Italian/)).toBeInTheDocument();
+    expect(screen.getByText(/120 questions · 2 chapters · Professional licensing exam · Intermediate · Italian/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Law/ }));
     await user.selectOptions(screen.getByLabelText("Level"), "intermediate");
     const browsed = () =>

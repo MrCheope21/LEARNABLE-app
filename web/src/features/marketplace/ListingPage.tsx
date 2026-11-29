@@ -19,7 +19,7 @@ import { Reviews } from "./Reviews";
  */
 export function ListingPage() {
   const { t } = useI18n();
-  const { categoryLabel, levelLabel, languageName, priceLabel, count, priorityLabel } = useLabels();
+  const { categoryLabel, levelLabel, studyLevelLabel, languageName, priceLabel, count, priorityLabel } = useLabels();
   const { listingId = "" } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -99,7 +99,7 @@ export function ListingPage() {
               <h1>{data.title}</h1>
               {data.subtitle && <p className="listing-subtitle">{data.subtitle}</p>}
               <p className="hint">
-                {t("mkt.by", { author: data.author })} · {levelLabel[data.level]} · {languageName(data.language)}
+                {t("mkt.by", { author: data.author })} · {studyLevelLabel[data.study_level ?? "general"]} · {levelLabel[data.level]} · {languageName(data.language)}
                 {data.published_at && ` · ${t("mkt.updated", { date: dateTime(data.updated_at) })}`}
               </p>
               {data.rating_average !== null && data.rating_average !== undefined && (

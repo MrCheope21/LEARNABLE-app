@@ -54,6 +54,7 @@ from app.schemas.marketplace import (
     PreviewQuestion,
     PriorityCount,
     ReviewWrite,
+    StudyLevel,
     UpdateRead,
 )
 from app.services import drawings, interests, notifications, payments
@@ -188,6 +189,7 @@ def _set_info(listing: MarketplaceListing, info: ListingInfo) -> None:
     listing.outcomes = [o.strip() for o in info.outcomes if o.strip()]
     listing.audience = info.audience
     listing.level = info.level.value
+    listing.study_level = info.study_level.value
     listing.category = info.category.value
     listing.tags = list(dict.fromkeys(t.strip() for t in info.tags if t.strip()))
     listing.price_cents = info.price_cents
@@ -459,6 +461,7 @@ def browse(
     language: str | None = None,
     size: ListingSize | None = None,
     level: Level | None = None,
+    study_level: StudyLevel | None = None,
     price: ListingPrice | None = None,
     sort: ListingSort = ListingSort.POPULAR,
     limit: int = 50,
@@ -478,6 +481,8 @@ def browse(
         stmt = stmt.where(MarketplaceListing.language == language)
     if level is not None:
         stmt = stmt.where(MarketplaceListing.level == level.value)
+    if study_level is not None:
+        stmt = stmt.where(MarketplaceListing.study_level == study_level.value)
     if price == "free":
         stmt = stmt.where(MarketplaceListing.price_cents == 0)
     elif price == "paid":
@@ -998,6 +1003,7 @@ def _summary(
         outcomes=list(listing.outcomes),
         audience=listing.audience,
         level=Level(listing.level),
+        study_level=StudyLevel(listing.study_level),
         category=Category(listing.category),
         language=listing.language,
         tags=list(listing.tags),

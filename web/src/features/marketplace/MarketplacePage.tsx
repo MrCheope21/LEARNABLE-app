@@ -10,7 +10,7 @@ import { Stars } from "../../components/Stars";
 import { useLabels } from "../../components/useLabels";
 import { useI18n } from "../../i18n";
 import type { MessageKey } from "../../i18n/messages/en";
-import { CATEGORIES, LEVELS, categoryIcon } from "./labels";
+import { CATEGORIES, LEVELS, STUDY_LEVELS, categoryIcon } from "./labels";
 
 // Calm hues for the category band of a listing card (white icon on each meets contrast).
 const COVER_HUES = ["#1555DD", "#0F766E", "#7C3AED", "#B45309", "#BE185D", "#15803D", "#1D4ED8", "#9333EA", "#0E7490", "#A21CAF", "#C2410C", "#4338CA", "#475569"];
@@ -26,7 +26,7 @@ type Listing = Schemas["ListingSummary"];
  */
 export function MarketplacePage() {
   const { t } = useI18n();
-  const { categoryLabel, levelLabel, sizeLabel, sortLabel, languageName } = useLabels();
+  const { categoryLabel, levelLabel, studyLevelLabel, sizeLabel, sortLabel, languageName } = useLabels();
   const [filters, setFilters] = useState<ListingFilters>({ sort: "popular" });
   const [search, setSearch] = useState("");
   const listings = useQuery({
@@ -79,6 +79,17 @@ export function MarketplacePage() {
           {t("mkt.filters")}
         </button>
         <div className={filtersOpen ? "filters-panel open" : "filters-panel"}>
+        <label>
+          {t("mkt.studyLevel")}
+          <select value={filters.study_level ?? ""} onChange={(e) => set({ study_level: (e.target.value || undefined) as ListingFilters["study_level"] })}>
+            <option value="">{t("mkt.any")}</option>
+            {STUDY_LEVELS.map((l) => (
+              <option key={l} value={l}>
+                {studyLevelLabel[l]}
+              </option>
+            ))}
+          </select>
+        </label>
         <label>
           {t("mkt.level")}
           <select value={filters.level ?? ""} onChange={(e) => set({ level: (e.target.value || undefined) as ListingFilters["level"] })}>
@@ -184,7 +195,7 @@ function PublishedByMe() {
 
 function ListingCard({ listing }: { listing: Listing }) {
   const { t } = useI18n();
-  const { categoryLabel, levelLabel, languageName, priceLabel, count } = useLabels();
+  const { categoryLabel, levelLabel, studyLevelLabel, languageName, priceLabel, count } = useLabels();
   return (
     <article className="card listing-card" aria-labelledby={`listing-${listing.id}`}>
       <div className="listing-cover" style={{ background: COVER_HUES[CATEGORIES.indexOf(listing.category) % COVER_HUES.length] }} aria-hidden="true">
@@ -197,7 +208,7 @@ function ListingCard({ listing }: { listing: Listing }) {
       {listing.subtitle && <p className="listing-subtitle">{listing.subtitle}</p>}
       <p className="hint">{t("mkt.by", { author: listing.author })}</p>
       <p className="listing-facts">
-        {count("unit.question", listing.item_count)} · {count("unit.chapter", listing.chapter_count)} · {levelLabel[listing.level]} ·{" "}
+        {count("unit.question", listing.item_count)} · {count("unit.chapter", listing.chapter_count)} · {studyLevelLabel[listing.study_level ?? "general"]} · {levelLabel[listing.level]} ·{" "}
         {languageName(listing.language)}
       </p>
       {listing.rating_average !== null && listing.rating_average !== undefined && (

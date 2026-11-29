@@ -1381,6 +1381,15 @@ export const en = {
   "notif.kind.course_gifted": "{who} gave you “{title}”",
   "mkt.priorities": "What matters most",
   "mkt.prioritiesHint": "The author's priority for each question: {essential} of {total} are essential.",
+  "mkt.studyLevel": "Study level",
+  "studyLevel.middle_school": "Middle school",
+  "studyLevel.high_school": "High school",
+  "studyLevel.bachelor": "University, bachelor's",
+  "studyLevel.master": "University, master's",
+  "studyLevel.state_exam": "Professional licensing exam",
+  "studyLevel.public_competition": "Civil service exam",
+  "studyLevel.professional": "Professional training",
+  "studyLevel.general": "Other / general",
 } as const;
 
 export type MessageKey = keyof typeof en;

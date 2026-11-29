@@ -1382,4 +1382,13 @@ export const zh: Messages = {
   "notif.kind.course_gifted": "{who} 送给你「{title}」",
   "mkt.priorities": "最重要的内容",
   "mkt.prioritiesHint": "作者为每道题设定的优先级：{total} 道中有 {essential} 道为必备。",
+  "mkt.studyLevel": "学习阶段",
+  "studyLevel.middle_school": "初中",
+  "studyLevel.high_school": "高中",
+  "studyLevel.bachelor": "大学本科",
+  "studyLevel.master": "研究生（硕士）",
+  "studyLevel.state_exam": "职业资格考试",
+  "studyLevel.public_competition": "公务员考试",
+  "studyLevel.professional": "职业培训",
+  "studyLevel.general": "其他 / 通用",
 };

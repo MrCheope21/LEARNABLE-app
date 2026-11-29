@@ -50,6 +50,10 @@ class MarketplaceListing(Base):
     outcomes: Mapped[list[str]] = mapped_column(JSON, default=list)
     audience: Mapped[str] = mapped_column(Text, default="")
     level: Mapped[str] = mapped_column(String(16), default="all", server_default="all")
+    # The school stage it's for (schemas.marketplace.StudyLevel), e.g. university or a state exam.
+    study_level: Mapped[str] = mapped_column(
+        String(24), default="general", server_default="general"
+    )
     # schemas.marketplace.Category.
     category: Mapped[str] = mapped_column(String(32), default="other", server_default="other")
     language: Mapped[str] = mapped_column(String(16))

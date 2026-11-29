@@ -4452,6 +4452,8 @@ export interface components {
             rating_count: number;
             /** Status */
             status: string;
+            /** @default general */
+            study_level: components["schemas"]["StudyLevel"];
             /** Subtitle */
             subtitle: string;
             /** Tags */
@@ -4493,6 +4495,8 @@ export interface components {
              * @default 0
              */
             price_cents: number;
+            /** @default general */
+            study_level: components["schemas"]["StudyLevel"];
             /**
              * Subtitle
              * @default
@@ -4532,6 +4536,8 @@ export interface components {
              * @constant
              */
             rights_confirmed: true;
+            /** @default general */
+            study_level: components["schemas"]["StudyLevel"];
             /**
              * Subtitle
              * @default
@@ -4629,6 +4635,8 @@ export interface components {
             rating_count: number;
             /** Status */
             status: string;
+            /** @default general */
+            study_level: components["schemas"]["StudyLevel"];
             /** Subtitle */
             subtitle: string;
             /** Tags */
@@ -4757,6 +4765,8 @@ export interface components {
             source_course_id: string | null;
             /** Status */
             status: string;
+            /** @default general */
+            study_level: components["schemas"]["StudyLevel"];
             /** Subtitle */
             subtitle: string;
             /** Tags */
@@ -5634,6 +5644,12 @@ export interface components {
              */
             date: string;
         };
+        /**
+         * StudyLevel
+         * @description Who studies with it, by school stage (owner's list, 2026-11-29).
+         * @enum {string}
+         */
+        StudyLevel: "middle_school" | "high_school" | "bachelor" | "master" | "state_exam" | "public_competition" | "professional" | "general";
         /**
          * StudyState
          * @description docs/PROJECT_SPEC.md §22 — does NOT represent memory strength.
@@ -10108,6 +10124,7 @@ export interface operations {
                 language?: string | null;
                 size?: ("small" | "medium" | "large") | null;
                 level?: components["schemas"]["Level"] | null;
+                study_level?: components["schemas"]["StudyLevel"] | null;
                 price?: ("free" | "paid") | null;
                 sort?: components["schemas"]["ListingSort"];
                 limit?: number;

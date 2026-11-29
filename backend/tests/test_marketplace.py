@@ -472,3 +472,22 @@ def test_offline_is_for_the_author_not_for_a_marketplace_copy(client, author, bo
         f"{API}/courses/{bought['course_id']}/offline-pack", headers=bought["buyer"]
     )
     assert as_admin.status_code == 200
+
+
+def test_the_study_level_is_shown_and_filters(client, auth_headers, author):
+    """Middle school to state exams: who the course is for (2026-11-29)."""
+    listing = publish(client, author, {**PUBLISH, "study_level": "state_exam"}).json()
+    visitor = auth_headers("visitor@example.com")
+    detail = client.get(f"{API}/marketplace/listings/{listing['id']}", headers=visitor).json()
+    assert detail["study_level"] == "state_exam"
+
+    def found(level):
+        listed = client.get(
+            f"{API}/marketplace/listings", params={"study_level": level}, headers=visitor
+        ).json()
+        return [x["id"] for x in listed]
+
+    assert found("state_exam") == [listing["id"]]
+    assert found("high_school") == []
+    bad = client.get(f"{API}/marketplace/listings", params={"study_level": "x"}, headers=visitor)
+    assert bad.status_code == 422
