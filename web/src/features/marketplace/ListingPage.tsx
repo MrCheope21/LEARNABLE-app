@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import type { Schemas } from "../../api/client";
 import { marketplace, payments } from "../../api/endpoints";
 import { ErrorBanner, QueryState } from "../../components/QueryState";
 import { dateTime } from "../../components/labels";
@@ -18,7 +19,7 @@ import { Reviews } from "./Reviews";
  */
 export function ListingPage() {
   const { t } = useI18n();
-  const { categoryLabel, levelLabel, languageName, priceLabel, count } = useLabels();
+  const { categoryLabel, levelLabel, languageName, priceLabel, count, priorityLabel } = useLabels();
   const { listingId = "" } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -189,6 +190,8 @@ export function ListingPage() {
               </section>
             )}
 
+            <PriorityMix priorities={data.priorities ?? []} total={data.item_count} labels={priorityLabel} />
+
             {data.preview.length > 0 && (
               <section className="card" aria-labelledby="preview-title">
                 <h2 id="preview-title">{t("mkt.preview")}</h2>
@@ -197,7 +200,10 @@ export function ListingPage() {
                   {data.preview.map((item, i) => (
                     <li key={i}>
                       <details>
-                        <summary>{item.question}</summary>
+                        <summary>
+                          {item.question}
+                          <span className={`pill priority priority-${item.priority}`}>{priorityLabel[item.priority]}</span>
+                        </summary>
                         <p className="reading">{item.answer}</p>
                       </details>
                     </li>
@@ -241,5 +247,32 @@ export function ListingPage() {
         )}
       </QueryState>
     </div>
+  );
+}
+
+/** How the course's questions split by the author's priority: what is essential, what is extra. */
+function PriorityMix({ priorities, total, labels }: { priorities: Schemas["PriorityCount"][]; total: number; labels: Record<number, string> }) {
+  const { t } = useI18n();
+  const sum = priorities.reduce((n, p) => n + p.questions, 0);
+  if (sum === 0) return null;
+  return (
+    <section className="card" aria-labelledby="priority-mix-title">
+      <h2 id="priority-mix-title">{t("mkt.priorities")}</h2>
+      <p className="hint">{t("mkt.prioritiesHint", { essential: priorities.find((p) => p.priority === 1)?.questions ?? 0, total })}</p>
+      <div className="priority-bar" aria-hidden="true">
+        {priorities
+          .filter((p) => p.questions > 0)
+          .map((p) => (
+            <span key={p.priority} className={`priority-${p.priority}`} style={{ flexGrow: p.questions }} title={`${labels[p.priority]}: ${p.questions}`} />
+          ))}
+      </div>
+      <ul className="priority-legend priority-counts">
+        {priorities.map((p) => (
+          <li key={p.priority}>
+            <span className={`pill priority priority-${p.priority}`}>{labels[p.priority]}</span> {p.questions}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

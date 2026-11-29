@@ -147,6 +147,15 @@ def test_before_access_a_listing_shows_its_sales_page_and_size_only(client, auth
     # The first chapter is the free sample, to read (2026-11-29); nothing after it, no email.
     assert detail["preview_chapter"] == "L'imprenditore"
     assert len(detail["preview"]) == 2
+    # Priorities over the whole course: what is essential and what is in depth.
+    assert {p["priority"]: p["questions"] for p in detail["priorities"]} == {
+        1: 2,
+        2: 0,
+        3: 1,
+        4: 0,
+        5: 0,
+    }
+    assert [p["priority"] for p in detail["preview"]] == [1, 3]
     for secret in ("Domanda riservata", "Risposta riservata", "author@example.com"):
         assert secret not in response.text
 

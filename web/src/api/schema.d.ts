@@ -4439,6 +4439,11 @@ export interface components {
             preview_chapter?: string | null;
             /** Price Cents */
             price_cents: number;
+            /**
+             * Priorities
+             * @default []
+             */
+            priorities: components["schemas"]["PriorityCount"][];
             /** Published At */
             published_at: string | null;
             /** Rating Average */
@@ -5041,8 +5046,20 @@ export interface components {
         PreviewQuestion: {
             /** Answer */
             answer: string;
+            /**
+             * Priority
+             * @default 2
+             */
+            priority: number;
             /** Question */
             question: string;
+        };
+        /** PriorityCount */
+        PriorityCount: {
+            /** Priority */
+            priority: number;
+            /** Questions */
+            questions: number;
         };
         /** Profile */
         Profile: {

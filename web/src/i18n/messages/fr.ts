@@ -1379,4 +1379,6 @@ export const fr: Messages = {
   "gift.give": "Offrir",
   "gift.done": "Offert : le cours est maintenant dans ses cours.",
   "notif.kind.course_gifted": "{who} vous a offert « {title} »",
+  "mkt.priorities": "Ce qui compte le plus",
+  "mkt.prioritiesHint": "La priorité donnée par l’auteur à chaque question : {essential} sur {total} sont essentielles.",
 };

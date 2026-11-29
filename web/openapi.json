@@ -4689,6 +4689,14 @@
             "title": "Price Cents",
             "type": "integer"
           },
+          "priorities": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PriorityCount"
+            },
+            "title": "Priorities",
+            "type": "array"
+          },
           "published_at": {
             "anyOf": [
               {
@@ -6317,6 +6325,11 @@
             "title": "Answer",
             "type": "string"
           },
+          "priority": {
+            "default": 2,
+            "title": "Priority",
+            "type": "integer"
+          },
           "question": {
             "title": "Question",
             "type": "string"
@@ -6327,6 +6340,24 @@
           "answer"
         ],
         "title": "PreviewQuestion",
+        "type": "object"
+      },
+      "PriorityCount": {
+        "properties": {
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "questions": {
+            "title": "Questions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "priority",
+          "questions"
+        ],
+        "title": "PriorityCount",
         "type": "object"
       },
       "Profile": {

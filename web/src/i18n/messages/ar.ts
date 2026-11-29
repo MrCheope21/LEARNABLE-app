@@ -1380,4 +1380,6 @@ export const ar: Messages = {
   "gift.give": "أهدِ",
   "gift.done": "تم الإهداء: أصبحت الدورة ضمن دوراته.",
   "notif.kind.course_gifted": "أهداك {who} دورة «{title}»",
+  "mkt.priorities": "الأهم",
+  "mkt.prioritiesHint": "الأولوية التي حددها المؤلف لكل سؤال: {essential} من {total} أساسية.",
 };

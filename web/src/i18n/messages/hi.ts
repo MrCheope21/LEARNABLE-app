@@ -1380,4 +1380,6 @@ export const hi: Messages = {
   "gift.give": "उपहार दें",
   "gift.done": "उपहार दिया गया: कोर्स अब उनके कोर्स में है।",
   "notif.kind.course_gifted": "{who} ने आपको “{title}” उपहार में दिया",
+  "mkt.priorities": "सबसे ज़रूरी क्या है",
+  "mkt.prioritiesHint": "लेखक ने हर प्रश्न को जो प्राथमिकता दी: {total} में से {essential} ज़रूरी हैं।",
 };

@@ -1379,4 +1379,6 @@ export const ja: Messages = {
   "gift.give": "贈る",
   "gift.done": "贈りました：相手のコースに追加されました。",
   "notif.kind.course_gifted": "{who} さんが「{title}」を贈りました",
+  "mkt.priorities": "特に大切なこと",
+  "mkt.prioritiesHint": "作者が各問題に付けた優先度：{total} 問中 {essential} 問が必須です。",
 };

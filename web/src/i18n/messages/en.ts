@@ -1379,6 +1379,8 @@ export const en = {
   "gift.give": "Give",
   "gift.done": "Given: the course is now in their courses.",
   "notif.kind.course_gifted": "{who} gave you “{title}”",
+  "mkt.priorities": "What matters most",
+  "mkt.prioritiesHint": "The author's priority for each question: {essential} of {total} are essential.",
 } as const;
 
 export type MessageKey = keyof typeof en;

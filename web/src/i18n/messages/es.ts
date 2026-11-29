@@ -1379,4 +1379,6 @@ export const es: Messages = {
   "gift.give": "Regalar",
   "gift.done": "Regalado: el curso ya está entre sus cursos.",
   "notif.kind.course_gifted": "{who} te ha regalado «{title}»",
+  "mkt.priorities": "Lo que más importa",
+  "mkt.prioritiesHint": "La prioridad que el autor dio a cada pregunta: {essential} de {total} son esenciales.",
 };

@@ -59,6 +59,13 @@ const detail: Schemas["ListingDetail"] = {
     { title: "L'azienda", questions: 50 },
   ],
   preview: [],
+  priorities: [
+    { priority: 1, questions: 40 },
+    { priority: 2, questions: 50 },
+    { priority: 3, questions: 30 },
+    { priority: 4, questions: 0 },
+    { priority: 5, questions: 0 },
+  ],
   is_mine: false,
   has_access: false,
   can_buy: false,

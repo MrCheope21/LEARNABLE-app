@@ -268,6 +268,13 @@ class ChapterSize(BaseModel):
 class PreviewQuestion(BaseModel):
     question: str
     answer: str
+    # The author's priority, 1 (essential) to 5 (in depth).
+    priority: int = 2
+
+
+class PriorityCount(BaseModel):
+    priority: int
+    questions: int
 
 
 class ListingDetail(ListingSummary):
@@ -276,6 +283,9 @@ class ListingDetail(ListingSummary):
     # 40). Studying them needs the course.
     preview: list[PreviewQuestion] = []
     preview_chapter: str | None = None
+    # How many of the course's questions the author marked at each priority (1-5, all listed),
+    # so a buyer sees what is essential and what is in depth.
+    priorities: list[PriorityCount] = []
     is_mine: bool
     # The viewer got access earlier (the course may since have been removed from their courses).
     has_access: bool

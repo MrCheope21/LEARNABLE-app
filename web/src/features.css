@@ -461,3 +461,8 @@ summary.know-row .know-name::before { content: "▸"; display: inline-block; wid
 }
 .gift-list { list-style: none; margin: 0.25rem 0 0.6rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; }
 .gift-list li { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--muted); }
+/* A course's questions by priority on its sales page: one bar, then the counts. */
+.priority-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; gap: 2px; margin: 0.4rem 0 0.7rem; }
+.priority-bar span { flex-basis: 0; min-width: 6px; }
+.priority-counts { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; }
+.preview-list summary .pill.priority { margin-left: 0.5rem; vertical-align: middle; font-size: 0.75rem; }

@@ -52,6 +52,7 @@ from app.schemas.marketplace import (
     ListingSummary,
     MyListing,
     PreviewQuestion,
+    PriorityCount,
     ReviewWrite,
     UpdateRead,
 )
@@ -422,6 +423,15 @@ def _first_chapter_items(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _priority_counts(snapshot: dict[str, Any]) -> list[PriorityCount]:
+    counts = dict.fromkeys(range(1, 6), 0)
+    for item in _snapshot_items(snapshot):
+        priority = int(item.get("priority") or 2)
+        if priority in counts:
+            counts[priority] += 1
+    return [PriorityCount(priority=p, questions=n) for p, n in counts.items()]
+
+
 def _first_chapter_title(snapshot: dict[str, Any]) -> str | None:
     chapters = snapshot.get("chapters", [])
     return str(chapters[0]["title"]) if chapters else None
@@ -530,10 +540,12 @@ def detail(
             PreviewQuestion(
                 question=(item["questions"][0]["text"] if item["questions"] else item["title"]),
                 answer=item["expected_knowledge"],
+                priority=int(item.get("priority") or 2),
             )
             for item in _first_chapter_items(listing.snapshot)[:PREVIEW_MAX]
         ],
         preview_chapter=_first_chapter_title(listing.snapshot),
+        priorities=_priority_counts(listing.snapshot),
         is_mine=listing.author_id == user_id,
         has_access=acquisition is not None,
         can_buy=(

@@ -1380,4 +1380,6 @@ export const zh: Messages = {
   "gift.give": "赠送",
   "gift.done": "已赠送：课程已在对方的课程中。",
   "notif.kind.course_gifted": "{who} 送给你「{title}」",
+  "mkt.priorities": "最重要的内容",
+  "mkt.prioritiesHint": "作者为每道题设定的优先级：{total} 道中有 {essential} 道为必备。",
 };
