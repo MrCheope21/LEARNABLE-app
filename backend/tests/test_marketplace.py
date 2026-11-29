@@ -418,3 +418,26 @@ def test_courses_without_questions_cant_be_published(client, auth_headers):
         f"{API}/courses/{course['id']}/marketplace/publish", json=PUBLISH, headers=headers
     )
     assert refused.status_code == 422
+
+
+def test_offline_is_for_the_author_not_for_a_marketplace_copy(client, author, bought, db_session):
+    """For now offline review is for administrators and a course's own author (2026-11-29)."""
+    from sqlalchemy import select
+
+    from app.models.user import User
+
+    copy = client.get(f"{API}/courses/{bought['course_id']}/offline-pack", headers=bought["buyer"])
+    assert copy.status_code == 403
+    assert copy.json()["details"]["reason"] == "offline_unavailable"
+    own = client.get(
+        f"{API}/courses/{author['course']['id']}/offline-pack", headers=author["headers"]
+    )
+    assert own.status_code == 200
+
+    buyer = db_session.scalar(select(User).where(User.email == "buyer@example.com"))
+    buyer.is_admin = True
+    db_session.commit()
+    as_admin = client.get(
+        f"{API}/courses/{bought['course_id']}/offline-pack", headers=bought["buyer"]
+    )
+    assert as_admin.status_code == 200

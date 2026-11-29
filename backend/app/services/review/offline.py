@@ -17,8 +17,9 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import InvalidRequestError
+from app.core.errors import ForbiddenError, InvalidRequestError
 from app.db.types import utc_now
+from app.models.course import Course
 from app.models.enums import AnswerMethod, MemoryState, SelectionMode, SessionIntent
 from app.models.learning import LearningItem, ReviewState
 from app.models.review import Answer, ReviewSession
@@ -49,10 +50,22 @@ def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
+def _check_allowed(db: Session, user_id: uuid.UUID, course: Course) -> None:
+    """For now offline review is for administrators and for the course's own author, not for a
+    course taken from the marketplace (owner decision, 2026-11-29)."""
+    user = db.get(User, user_id)
+    if course.marketplace_listing_id is not None and not (user and user.is_admin):
+        raise ForbiddenError(
+            "Offline review is available on your own courses.",
+            details={"reason": "offline_unavailable"},
+        )
+
+
 def pack(
     db: Session, user_id: uuid.UUID, course_id: uuid.UUID, days: int = PACK_DAYS
 ) -> OfflinePack:
     course = get_owned_course(db, user_id, course_id)
+    _check_allowed(db, user_id, course)
     now = utc_now()
     until = now + timedelta(days=days)
     items = db.scalars(
@@ -88,6 +101,7 @@ def sync(
     db: Session, user: User, course_id: uuid.UUID, answers: list[OfflineAnswer]
 ) -> OfflineSyncResult:
     course = get_owned_course(db, user.id, course_id)
+    _check_allowed(db, user.id, course)
     if len(answers) > SYNC_MAX:
         raise InvalidRequestError(f"At most {SYNC_MAX} answers at a time.")
     now = utc_now()

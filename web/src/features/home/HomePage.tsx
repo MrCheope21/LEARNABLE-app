@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import * as offlineStore from "../offline/store";
 import { Link } from "react-router-dom";
 import type { Schemas } from "../../api/client";
-import { dashboard } from "../../api/endpoints";
-import { dashboardKey } from "../../app/AppShell";
+import { auth, dashboard } from "../../api/endpoints";
+import { dashboardKey, meKey } from "../../app/AppShell";
 import { Icon } from "../../components/Icon";
 import { QueryState } from "../../components/QueryState";
 import { useI18n } from "../../i18n";
@@ -117,6 +117,8 @@ function OfflineControl({ courseId }: { courseId: string }) {
 
 function ReviewCard({ course }: { course: Schemas["CourseCard"] }) {
   const { t } = useI18n();
+  const me = useQuery({ queryKey: meKey, queryFn: auth.me });
+  const isAdmin = Boolean(me.data?.is_admin);
   return (
     <article className="card course-card" aria-labelledby={`review-${course.id}`}>
       <CourseCover id={course.id} title={course.title} to={`/courses/${course.id}`} />
@@ -139,7 +141,8 @@ function ReviewCard({ course }: { course: Schemas["CourseCard"] }) {
           {t("course.practiceHard")}
         </Link>
       </div>
-      <OfflineControl courseId={course.id} />
+      {/* For now: administrators and the course's own author, not marketplace copies. */}
+      {(isAdmin || !course.marketplace_author) && <OfflineControl courseId={course.id} />}
     </article>
   );
 }
