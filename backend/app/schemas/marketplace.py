@@ -82,8 +82,8 @@ class ListingInfo(InputModel):
     # In cents of a euro; 0 is free. A price needs payments set up (GET /payments/payout).
     # People who already have the course keep it whatever the price becomes.
     price_cents: Annotated[int, Field(ge=0, le=1_000_000)] = 0
-    # A free sample: how many of the first questions, with their answers, anyone may read on
-    # the sales page before getting the course (0-5; 0, the default, shows none).
+    # No longer used: every sales page shows its first chapter as the sample (2026-11-29). Kept
+    # so older clients can still send it.
     preview_count: Annotated[int, Field(ge=0, le=5)] = 0
 
 
@@ -272,8 +272,10 @@ class PreviewQuestion(BaseModel):
 
 class ListingDetail(ListingSummary):
     chapters: list[ChapterSize]
-    # The free sample: the first questions with their answers (author's choice of how many).
+    # The free sample: the first chapter's questions with their answers, to read only (at most
+    # 40). Studying them needs the course.
     preview: list[PreviewQuestion] = []
+    preview_chapter: str | None = None
     is_mine: bool
     # The viewer got access earlier (the course may since have been removed from their courses).
     has_access: bool

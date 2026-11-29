@@ -403,6 +403,28 @@ def _item(
     }
 
 
+# The free sample on every sales page: the first chapter's questions and answers, to read only
+# (owner decision, 2026-11-29). Capped so a very long first chapter isn't given away whole.
+PREVIEW_MAX = 40
+
+
+def _first_chapter_items(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
+    chapters = snapshot.get("chapters", [])
+    if not chapters:
+        return []
+    return [
+        item
+        for topic in chapters[0]["topics"]
+        for concept in topic["concepts"]
+        for item in concept["items"]
+    ]
+
+
+def _first_chapter_title(snapshot: dict[str, Any]) -> str | None:
+    chapters = snapshot.get("chapters", [])
+    return str(chapters[0]["title"]) if chapters else None
+
+
 def _snapshot_items(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         item
@@ -507,8 +529,9 @@ def detail(
                 question=(item["questions"][0]["text"] if item["questions"] else item["title"]),
                 answer=item["expected_knowledge"],
             )
-            for item in _snapshot_items(listing.snapshot)[: listing.preview_count]
+            for item in _first_chapter_items(listing.snapshot)[:PREVIEW_MAX]
         ],
+        preview_chapter=_first_chapter_title(listing.snapshot),
         is_mine=listing.author_id == user_id,
         has_access=acquisition is not None,
         can_buy=(

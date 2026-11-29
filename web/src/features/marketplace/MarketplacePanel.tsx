@@ -190,16 +190,9 @@ function SalesPage({ courseId, courseTitle, listing }: { courseId: string; cours
             {t("sales.tags")} <span className="hint">{t("sales.tagsHint")}</span>
             <input value={tags} onChange={(e) => setTags(e.target.value)} />
           </label>
-          <label>
-            {t("sales.preview")} <span className="hint">{t("sales.previewHint")}</span>
-            <select value={info.preview_count ?? 0} onChange={(e) => set({ preview_count: Number(e.target.value) })}>
-              {[0, 1, 2, 3, 4, 5].map((n) => (
-                <option key={n} value={n}>
-                  {n === 0 ? t("sales.previewNone") : n}
-                </option>
-              ))}
-            </select>
-          </label>
+          <p className="hint">
+            <strong>{t("sales.preview")}:</strong> {t("sales.previewHint")}
+          </p>
           <PriceField payout={payout.data} price={price} onPrice={setPrice} ids={ids} />
           <div className="actions">
             <button type="submit" disabled={!valid || busy}>

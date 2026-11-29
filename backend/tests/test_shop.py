@@ -500,11 +500,13 @@ def test_free_sample_refund_from_the_app_and_discount_codes(
     other = auth_headers("other@example.com")
     course = author["course"]["id"]
 
-    # The free sample: the first question with its answer, and no more than the author chose.
+    # The free sample: the first chapter's questions with their answers, whatever the author
+    # once chose (2026-11-29), even on a paid course.
     shown = client.get(f"{API}/marketplace/listings/{listing['id']}", headers=buyer).json()
-    assert len(shown["preview"]) == 1
-    assert shown["preview"][0]["question"]
-    assert shown["preview"][0]["answer"]
+    assert shown["preview_chapter"] == "L'imprenditore"
+    assert len(shown["preview"]) == 2
+    assert all(p["question"] and p["answer"] for p in shown["preview"])
+    assert shown["course_id"] is None  # reading the sample gives no access
 
     # A code from the author: 40% off, usable once.
     made = client.post(

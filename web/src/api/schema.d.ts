@@ -4387,6 +4387,8 @@ export interface components {
              * @default []
              */
             preview: components["schemas"]["PreviewQuestion"][];
+            /** Preview Chapter */
+            preview_chapter?: string | null;
             /** Price Cents */
             price_cents: number;
             /** Published At */

@@ -192,7 +192,7 @@ export function ListingPage() {
             {data.preview.length > 0 && (
               <section className="card" aria-labelledby="preview-title">
                 <h2 id="preview-title">{t("mkt.preview")}</h2>
-                <p className="hint">{t("mkt.previewHint", { n: data.preview.length, total: data.item_count })}</p>
+                <p className="hint">{t("mkt.previewHint", { n: data.preview.length, chapter: data.preview_chapter ?? "" })}</p>
                 <ol className="preview-list">
                   {data.preview.map((item, i) => (
                     <li key={i}>

@@ -4614,6 +4614,17 @@
             "title": "Preview",
             "type": "array"
           },
+          "preview_chapter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Chapter"
+          },
           "price_cents": {
             "title": "Price Cents",
             "type": "integer"

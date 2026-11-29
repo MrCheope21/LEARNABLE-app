@@ -111,6 +111,23 @@ def test_publishing_needs_the_rights_confirmation_a_description_and_a_category(c
 
 
 def test_before_access_a_listing_shows_its_sales_page_and_size_only(client, auth_headers, author):
+    headers = author["headers"]
+    later = client.post(
+        f"{API}/courses/{author['course']['id']}/chapters",
+        json={"title": "Il secondo"},
+        headers=headers,
+    ).json()
+    topic = client.post(
+        f"{API}/chapters/{later['id']}/topics", json={"title": "Altro"}, headers=headers
+    ).json()
+    hidden = concept(client, headers, topic["id"], title="Riservato", active=False)
+    item(
+        client,
+        headers,
+        hidden["id"],
+        title="Domanda riservata",
+        expected_knowledge="Risposta riservata del secondo capitolo.",
+    )
     listing = publish(client, author).json()
     visitor = auth_headers("visitor@example.com")
     response = client.get(f"{API}/marketplace/listings/{listing['id']}", headers=visitor)
@@ -121,11 +138,16 @@ def test_before_access_a_listing_shows_its_sales_page_and_size_only(client, auth
         INFO["audience"],
         "intermediate",
     )
-    assert detail["chapters"] == [{"title": "L'imprenditore", "questions": 2}]
-    assert (detail["item_count"], detail["chapter_count"]) == (2, 1)
+    assert detail["chapters"] == [
+        {"title": "L'imprenditore", "questions": 2},
+        {"title": "Il secondo", "questions": 1},
+    ]
+    assert (detail["item_count"], detail["chapter_count"]) == (3, 2)
     assert (detail["has_access"], detail["course_id"], detail["is_mine"]) == (False, None, False)
-    # No question, answer, concept or email anywhere in it.
-    for secret in ("Che cos'e", "Consegna di denaro", "Piccolo imprenditore", "author@example.com"):
+    # The first chapter is the free sample, to read (2026-11-29); nothing after it, no email.
+    assert detail["preview_chapter"] == "L'imprenditore"
+    assert len(detail["preview"]) == 2
+    for secret in ("Domanda riservata", "Risposta riservata", "author@example.com"):
         assert secret not in response.text
 
 
