@@ -3585,6 +3585,11 @@
             "title": "Available",
             "type": "boolean"
           },
+          "helped": {
+            "default": false,
+            "title": "Helped",
+            "type": "boolean"
+          },
           "point_count": {
             "anyOf": [
               {
@@ -16382,6 +16387,55 @@
           }
         ],
         "summary": "Submit Answer",
+        "tags": [
+          "review"
+        ]
+      }
+    },
+    "/api/v1/review-sessions/{session_id}/concept-help": {
+      "post": {
+        "description": "Records that the concept was opened before answering the current question: it counts as\nhelp (half XP, no level up for a right answer). Call it before showing the concept.",
+        "operationId": "look_at_concept_api_v1_review_sessions__session_id__concept_help_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HintState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Look At Concept",
         "tags": [
           "review"
         ]

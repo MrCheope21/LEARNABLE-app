@@ -221,6 +221,23 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
     }
   }, [phase]);
 
+  /** Records that the concept is looked at before answering: help, like the hint. */
+  const lookAtConcept = useCallback(async () => {
+    const current = sessionRef.current;
+    if (!current || phase.kind !== "answering") return;
+    const card = phase.card;
+    setWorking(true);
+    setError(null);
+    try {
+      const hint = await study.conceptHelp(current.id);
+      setPhase({ kind: "answering", card: { ...card, hint } });
+    } catch (e) {
+      setError(e);
+    } finally {
+      setWorking(false);
+    }
+  }, [phase]);
+
   const retryEvaluation = useCallback(
     () => withResult((r) => study.retryEvaluation(r.answer_id)),
     [withResult],
@@ -293,6 +310,7 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
     repeat,
     dispute,
     revealHint,
+    lookAtConcept,
     retryEvaluation,
     skip,
     end,

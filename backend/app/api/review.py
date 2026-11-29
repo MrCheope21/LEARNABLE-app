@@ -88,6 +88,13 @@ def reveal_hint(session_id: uuid.UUID, db: Session = DB, user: User = CurrentUse
     return service.reveal_hint(db, user.id, session_id)
 
 
+@router.post("/review-sessions/{session_id}/concept-help", response_model=HintState)
+def look_at_concept(session_id: uuid.UUID, db: Session = DB, user: User = CurrentUser) -> HintState:
+    """Records that the concept was opened before answering the current question: it counts as
+    help (half XP, no level up for a right answer). Call it before showing the concept."""
+    return service.look_at_concept(db, user.id, session_id)
+
+
 @router.get("/review-sessions/{session_id}/next", response_model=SessionCard)
 def next_card(session_id: uuid.UUID, db: Session = DB, user: User = CurrentUser) -> SessionCard:
     """The current question; the same one until it has an outcome or is skipped."""

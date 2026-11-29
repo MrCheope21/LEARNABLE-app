@@ -2490,6 +2490,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/review-sessions/{session_id}/concept-help": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look At Concept
+         * @description Records that the concept was opened before answering the current question: it counts as
+         *     help (half XP, no level up for a right answer). Call it before showing the concept.
+         */
+        post: operations["look_at_concept_api_v1_review_sessions__session_id__concept_help_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/review-sessions/{session_id}/end": {
         parameters: {
             query?: never;
@@ -3995,6 +4016,11 @@ export interface components {
         HintState: {
             /** Available */
             available: boolean;
+            /**
+             * Helped
+             * @default false
+             */
+            helped: boolean;
             /** Point Count */
             point_count?: number | null;
             /** Revealed */
@@ -10770,6 +10796,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnswerResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    look_at_concept_api_v1_review_sessions__session_id__concept_help_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HintState"];
                 };
             };
             /** @description Validation Error */

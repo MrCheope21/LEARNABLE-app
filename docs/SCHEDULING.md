@@ -69,6 +69,13 @@ Transitions (owner decisions, 2026-09-24; AGAIN on a review is level 0 since v3)
 | **GOOD** | level 1 | +1 level |
 | **EASY** | level 2 | +2 levels |
 
+- **Help keeps the level (owner decision, 2026-11-29).** An answer given with help — the hint,
+  or the concept opened before answering (`POST /review-sessions/{id}/concept-help`, stored like
+  a hint reveal with no words) — never moves the item up: a HARD/GOOD/EASY review keeps its level
+  and that level's interval (level 0 stays due now), without marking it hard. AGAIN is still a
+  fail. In CONSOLIDATION a helped answer is not one of the three good answers, so the item comes
+  back. XP is still earned, halved (docs/XP_AND_ACTIVITY.md). Not in LEARN, where the answer is
+  on screen anyway.
 - State after a success: LEARNING at level 1, REVIEW above it, MASTERED at the top level
   (reviews continue every 6 months).
 - The next due date counts from the moment of the review, early or late (spec §47): lateness is

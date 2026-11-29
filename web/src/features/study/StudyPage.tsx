@@ -983,7 +983,9 @@ function StudyConceptButton({
 }) {
   const { t } = useI18n();
   const [confirming, setConfirming] = useState(false);
-  const costsXp = Boolean(card.hint?.available && !card.hint.revealed && card.potential_xp?.eligible);
+  // Looking at the concept before answering is help: the right answer won't move the question
+  // up a level. Not when learning (the answer is on screen anyway) or when help was already used.
+  const counts = s.session?.intent !== "LEARN" && s.session?.affects_schedule !== false && !card.hint?.helped;
   if (confirming) {
     return (
       <div className="hint-confirm hint-reveal" role="note">
@@ -994,7 +996,7 @@ function StudyConceptButton({
             className="primary"
             disabled={disabled || s.working}
             onClick={() => {
-              void s.revealHint().then(() => openConcept(card.concept_id));
+              void s.lookAtConcept().then(() => openConcept(card.concept_id));
               setConfirming(false);
             }}
           >
@@ -1008,7 +1010,7 @@ function StudyConceptButton({
     );
   }
   return (
-    <button type="button" className="help-chip" disabled={disabled} onClick={() => (costsXp ? setConfirming(true) : openConcept(card.concept_id))}>
+    <button type="button" className="help-chip" disabled={disabled} onClick={() => (counts ? setConfirming(true) : openConcept(card.concept_id))}>
       <Icon name="book" size={18} /> {t("study.dontRemember")}
     </button>
   );

@@ -1,8 +1,8 @@
 """How far an item has got inside a session: answered well, and how many times.
 
-"Well" means graded GOOD or EASY. HARD (correct, with difficulty) is a pass for the schedule but
-not "well", and neither is AGAIN. Repeats (answers that only decide another answer's grade) are
-never counted.
+"Well" means graded GOOD or EASY, without help. HARD (correct, with difficulty) is a pass for the
+schedule but not "well", and neither is AGAIN. Repeats (answers that only decide another
+answer's grade) are never counted.
 """
 
 import uuid
@@ -25,6 +25,11 @@ def is_good(outcome: ReviewOutcome | None) -> bool:
     return outcome in GOOD_OUTCOMES
 
 
+def counts_as_good(outcome: ReviewOutcome | None, hint_used: bool) -> bool:
+    """Answered well without help (a hint or the concept looked at before answering)."""
+    return is_good(outcome) and not hint_used
+
+
 def good_answers(db: Session, session_id: uuid.UUID, item_id: uuid.UUID) -> int:
     # The answer just graded is still only in the session: write it, or it isn't counted.
     db.flush()
@@ -37,6 +42,7 @@ def good_answers(db: Session, session_id: uuid.UUID, item_id: uuid.UUID) -> int:
                 Answer.learning_item_id == item_id,
                 Answer.repeat_of_id.is_(None),
                 Answer.final_outcome.in_(GOOD_OUTCOMES),
+                Answer.hint_used.is_(False),
             )
         )
         or 0

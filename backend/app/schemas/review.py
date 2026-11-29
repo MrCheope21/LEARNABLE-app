@@ -86,12 +86,15 @@ class PotentialXp(BaseModel):
 class HintState(BaseModel):
     # Whether a hint exists for this question (a cue can be cut from its reference answer).
     available: bool
-    # Revealed for this question slot: the answer earns half XP. Stored on the server.
+    # The hint's words were shown for this question slot. Stored on the server.
     revealed: bool
     text: str | None
     # What the hint shows once revealed: how many key points the answer covers and a few key terms.
     point_count: int | None = None
     terms: list[str] = []
+    # Help was used for this question slot (the hint, or the concept looked at before answering):
+    # the answer earns half XP and, if right, keeps the item at its level.
+    helped: bool = False
 
 
 class Card(BaseModel):

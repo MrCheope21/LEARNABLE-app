@@ -314,6 +314,13 @@ export const study = {
         params: { path: { session_id: sessionId } },
       }),
     ),
+  /** The concept is opened before answering: recorded as help (half XP, no level up). */
+  conceptHelp: (sessionId: Id) =>
+    call(
+      api.POST("/api/v1/review-sessions/{session_id}/concept-help", {
+        params: { path: { session_id: sessionId } },
+      }),
+    ),
   next: (sessionId: Id) =>
     call(
       api.GET("/api/v1/review-sessions/{session_id}/next", {

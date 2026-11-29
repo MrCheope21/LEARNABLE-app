@@ -9,7 +9,9 @@ Chessable-style rules (owner decisions, 2026-09-24):
 - encoding (LEARN) that isn't AGAIN puts the item on level 1 (EASY: level 2);
 - GOOD and HARD advance one level; HARD also marks the item hard; EASY advances two;
 - AGAIN returns to level 1 (a lapse if the item had been learned); from v3, to level 0;
-- the next due date counts from the moment of the review, late or not; lateness is recorded.
+- the next due date counts from the moment of the review, late or not; lateness is recorded;
+- an answer given with help (a hint or the concept looked at before answering) never moves the
+  item up: a success keeps its level (owner decision, 2026-11-29).
 """
 
 from dataclasses import dataclass, replace
@@ -72,9 +74,15 @@ class SchedulingPolicy(Protocol):
         ...
 
     def process_review(
-        self, snapshot: MemorySnapshot, outcome: ReviewOutcome, now: datetime
+        self,
+        snapshot: MemorySnapshot,
+        outcome: ReviewOutcome,
+        now: datetime,
+        *,
+        assisted: bool = False,
     ) -> Transition:
-        """A review of an encoded item."""
+        """A review of an encoded item. `assisted`: answered with help, so a success keeps the
+        level instead of raising it."""
         ...
 
     def pause(self, snapshot: MemorySnapshot, now: datetime) -> MemorySnapshot: ...
@@ -130,7 +138,12 @@ class ChessableStyleSchedulingPolicy:
         return Transition(snapshot, self._place(counted, level, now), outcome, now, timedelta(0))
 
     def process_review(
-        self, snapshot: MemorySnapshot, outcome: ReviewOutcome, now: datetime
+        self,
+        snapshot: MemorySnapshot,
+        outcome: ReviewOutcome,
+        now: datetime,
+        *,
+        assisted: bool = False,
     ) -> Transition:
         if snapshot.state is MemoryState.NEW:
             raise SchedulingError("a NEW item must be learned before it can be reviewed")
@@ -164,6 +177,16 @@ class ChessableStyleSchedulingPolicy:
             if learned_before:
                 after = replace(after, state=MemoryState.RELEARNING)
             return Transition(snapshot, after, outcome, now, lateness)
+        if assisted:
+            # Answered with help: not proof of recall, so no step up (and not "hard" either).
+            counted = replace(
+                counted, marked_hard=snapshot.marked_hard, hard_count=snapshot.hard_count
+            )
+            if snapshot.level == 0:
+                return Transition(snapshot, self._restart(counted, now), outcome, now, lateness)
+            return Transition(
+                snapshot, self._place(counted, snapshot.level, now), outcome, now, lateness
+            )
         if outcome is ReviewOutcome.EASY:
             step = 2
         elif outcome is ReviewOutcome.HARD and self._hard_holds_level:

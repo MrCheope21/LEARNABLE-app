@@ -280,6 +280,9 @@ def _hint_state(
 ) -> HintState:
     cues = build_cues(list(item.essential_points), item.expected_knowledge, question.text)
     revealed = rewards.hint_for_slot(db, session.id, session.position)
+    if revealed is not None and revealed.text == "":
+        # Only the concept was looked at: help is used, the hint itself can still be shown.
+        return HintState(available=cues is not None, revealed=False, text=None, helped=True)
     if revealed is not None:
         return HintState(
             available=True,
@@ -289,6 +292,7 @@ def _hint_state(
             terms=cues.terms
             if cues
             else [t.strip() for t in revealed.text.split(",") if t.strip()],
+            helped=True,
         )
     available = session.intent is not SessionIntent.LEARN and cues is not None
     return HintState(available=available, revealed=False, text=None)
@@ -304,7 +308,7 @@ def reveal_hint(db: Session, user_id: uuid.UUID, session_id: uuid.UUID) -> HintS
         db.commit()
         raise ConflictError("This session is finished.", details={"reason": "session_finished"})
     existing = rewards.hint_for_slot(db, session.id, session.position)
-    if existing is not None:
+    if existing is not None and existing.text:
         return _hint_state(db, session, item, _pick_question(item))
     if _pending_answer(db, session, item) is not None:
         raise ConflictError(
@@ -323,6 +327,11 @@ def reveal_hint(db: Session, user_id: uuid.UUID, session_id: uuid.UUID) -> HintS
             "There's no hint for this question.", details={"reason": "hint_unavailable"}
         )
     text = cues.text
+    if existing is not None:
+        # The concept was looked at first: the same help, now with the hint's words.
+        existing.text = text
+        db.commit()
+        return _hint_state(db, session, item, question)
     db.add(
         HintReveal(
             user_id=user_id,
@@ -341,6 +350,43 @@ def reveal_hint(db: Session, user_id: uuid.UUID, session_id: uuid.UUID) -> HintS
         db.rollback()
         if rewards.hint_for_slot(db, session.id, session.position) is None:
             raise
+    return _hint_state(db, session, item, question)
+
+
+def look_at_concept(db: Session, user_id: uuid.UUID, session_id: uuid.UUID) -> HintState:
+    """The student opens the question's concept before answering: that is help, like a hint.
+    Stored for the current slot (with no hint words) so the answer neither earns full XP nor
+    moves the item up a level. Nothing is recorded in LEARN, where the answer is on screen
+    anyway, or when help was already used for this slot."""
+    session = get_owned_session(db, user_id, session_id)
+    item = current_item(db, session)
+    if item is None:
+        db.commit()
+        raise ConflictError("This session is finished.", details={"reason": "session_finished"})
+    question = _pick_question(item)
+    if session.intent is SessionIntent.LEARN or (
+        rewards.hint_for_slot(db, session.id, session.position) is not None
+    ):
+        return _hint_state(db, session, item, question)
+    if _pending_answer(db, session, item) is not None:
+        raise ConflictError(
+            "This question has already been answered.", details={"reason": "answer_pending"}
+        )
+    db.add(
+        HintReveal(
+            user_id=user_id,
+            course_id=session.course_id,
+            session_id=session.id,
+            slot=session.position,
+            learning_item_id=item.id,
+            question_formulation_id=question.id,
+            text="",
+        )
+    )
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
     return _hint_state(db, session, item, question)
 
 
@@ -961,7 +1007,7 @@ def _apply_outcome(
     state_before, due_before = item.review_state.state, item.review_state.due_at
     level_before = item.review_state.level
     transition = None
-    if session.affects_schedule and _moves_schedule(db, session, item, outcome):
+    if session.affects_schedule and _moves_schedule(db, session, item, answer, outcome):
         transition = _schedule(db, item, answer, outcome, session.intent)
     user = db.get(User, session.user_id)
     if user is not None:
@@ -984,7 +1030,7 @@ def _apply_outcome(
         )
     current = current_item(db, session)
     if current is not None and current.id == item.id:
-        if _comes_back(db, session, item, outcome, transition):
+        if _comes_back(db, session, item, answer, outcome, transition):
             # Not done with it yet: ask again after the rest of the session.
             session.item_ids = [*session.item_ids, str(item.id)]
         session.position += 1
@@ -994,16 +1040,21 @@ def _apply_outcome(
 
 
 def _moves_schedule(
-    db: Session, session: ReviewSession, item: LearningItem, outcome: ReviewOutcome
+    db: Session,
+    session: ReviewSession,
+    item: LearningItem,
+    answer: Answer,
+    outcome: ReviewOutcome,
 ) -> bool:
     """CONSOLIDATION (the first study of an item): it must be answered well three times, in a
     row or not, before it counts as learned. Only the answer that completes the third goes
     through the policy (process_learning), so the item starts at level 1 (4 hours) at most, like
-    any first success. Until then it stays NEW; the answers before are kept as answers."""
+    any first success. Until then it stays NEW; the answers before are kept as answers. An
+    answer given with help never counts among the three."""
     if session.intent is not SessionIntent.CONSOLIDATION:
         return True
     return (
-        progress.is_good(outcome)
+        progress.counts_as_good(outcome, answer.hint_used)
         and progress.good_answers(db, session.id, item.id) >= progress.GOOD_ANSWERS_NEEDED
     )
 
@@ -1012,13 +1063,15 @@ def _comes_back(
     db: Session,
     session: ReviewSession,
     item: LearningItem,
+    answer: Answer,
     outcome: ReviewOutcome,
     transition: Transition | None,
 ) -> bool:
     """Whether the item is asked again later in this same session.
 
     - LEARN: until it is encoded (a few attempts at most).
-    - CONSOLIDATION: after an answer that wasn't good. Each good answer uses up one of the
+    - CONSOLIDATION: after an answer that wasn't good, or was given with help. Each good answer
+      (without help) uses up one of the
       item's three slots and each other answer adds one, so the slots left are always the good
       answers still needed.
     - SCHEDULED_REVIEW: a failed item is back at level 0 and must be answered well once before
@@ -1031,7 +1084,7 @@ def _comes_back(
             and session.item_ids.count(str(item.id)) < MAX_LEARN_ATTEMPTS
         )
     if session.intent is SessionIntent.CONSOLIDATION:
-        return session.affects_schedule and not progress.is_good(outcome)
+        return session.affects_schedule and not progress.counts_as_good(outcome, answer.hint_used)
     if session.intent is SessionIntent.SCHEDULED_REVIEW and transition is not None:
         return (
             state.state is MemoryState.RELEARNING
@@ -1056,7 +1109,9 @@ def _schedule(
         if before.state is MemoryState.NEW:
             transition = policy.process_learning(before, outcome, reviewed_at)
         else:
-            transition = policy.process_review(before, outcome, reviewed_at)
+            transition = policy.process_review(
+                before, outcome, reviewed_at, assisted=answer.hint_used
+            )
     except SchedulingError:
         logger.warning("scheduling_refused item=%s intent=%s", item.id, intent)
         return None
@@ -1077,7 +1132,9 @@ def _replay(
         if before.state is MemoryState.NEW:
             transition = policy.process_learning(before, outcome, applied.reviewed_at)
         else:
-            transition = policy.process_review(before, outcome, applied.reviewed_at)
+            transition = policy.process_review(
+                before, outcome, applied.reviewed_at, assisted=answer.hint_used
+            )
     except SchedulingError:
         return None
     # A pause that happened since the answer is kept.
