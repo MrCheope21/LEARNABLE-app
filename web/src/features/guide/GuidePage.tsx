@@ -18,7 +18,7 @@ const IMAGES: Partial<Record<Section, string>> = {
   organise: "/guide/questions.jpg",
   marketplace: "/guide/marketplace.jpg",
 };
-const TERMS = ["concept", "item", "active", "grades", "mastery", "xp"] as const;
+const TERMS = ["concept", "item", "active", "grades", "help", "priority", "mastery", "xp"] as const;
 
 const bare = (title: string) => title.replace(/^\d+\.\s*/, "");
 
