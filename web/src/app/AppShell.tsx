@@ -340,22 +340,60 @@ export function TimezoneForm({ current }: { current: string }) {
   );
 }
 
+/** An id usable inside url(#…): React's ids carry characters a url reference doesn't take. */
+function useSvgId(prefix: string): string {
+  return `${prefix}-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+}
+
+/** The streak: a warm two-tone flame, a bright core inside an orange-red body. */
 export function FlameIcon({ size = 18 }: { size?: number }) {
+  const body = useSvgId("flame-body");
+  const core = useSvgId("flame-core");
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="flame">
+      <defs>
+        <linearGradient id={body} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffb547" />
+          <stop offset="0.55" stopColor="#ff7a1f" />
+          <stop offset="1" stopColor="#e8401c" />
+        </linearGradient>
+        <linearGradient id={core} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff6c2" />
+          <stop offset="1" stopColor="#ffc93a" />
+        </linearGradient>
+      </defs>
       <path
-        fill="currentColor"
-        d="M12.6 2.2c.5 3.2-1.3 4.9-2.8 6.6C8.3 10.4 7 12 7 14.6 7 18.2 9.3 21 12.5 21c3.3 0 5.5-2.6 5.5-6 0-2.4-1.1-3.9-2.3-5.1-.2 1.6-.9 2.6-2 3.1.5-3.8-.3-7.2-1.1-10.8z"
+        fill={`url(#${body})`}
+        d="M12 1.8c1.1 3.1-.3 4.9-1.8 6.5C8.6 10 6.8 11.9 6.8 15c0 3.7 2.5 6.9 6 6.9 3.6 0 6.2-3 6.2-6.8 0-2.8-1.3-4.8-2.7-6.2-.3 1.7-1.1 2.8-2.3 3.4.4-4.1-.5-7.6-2-10.5z"
+      />
+      <path
+        fill={`url(#${core})`}
+        d="M12.6 12.1c0 1.7-1.5 2.6-2 3.9-.6 1.6.4 3.9 2.3 3.9 1.9 0 2.9-1.5 2.7-3.2-.1-1.4-1-2.2-1.6-2.8-.2.8-.6 1.2-1.1 1.4.2-1.2.1-2.2-.3-3.2z"
       />
     </svg>
   );
 }
 
-/** XP: a four-point star, distinct from the streak flame. */
+/** XP: a gold five-point star with a soft highlight, distinct from the streak flame. */
 export function XpIcon({ size = 18 }: { size?: number }) {
+  const gold = useSvgId("xp-gold");
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="xp-symbol">
-      <path fill="currentColor" d="M12 2l2.3 7.7L22 12l-7.7 2.3L12 22l-2.3-7.7L2 12l7.7-2.3z" />
+      <defs>
+        <linearGradient id={gold} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ffe27a" />
+          <stop offset="0.6" stopColor="#ffc21f" />
+          <stop offset="1" stopColor="#f29a00" />
+        </linearGradient>
+      </defs>
+      <polygon
+        points="12,2.4 14.9,8.3 21.4,9.2 16.7,13.8 17.8,20.3 12,17.2 6.2,20.3 7.3,13.8 2.6,9.2 9.1,8.3"
+        fill={`url(#${gold})`}
+        stroke="#c97c00"
+        strokeWidth="1.1"
+        strokeLinejoin="round"
+      />
+      <ellipse cx="10.4" cy="9.9" rx="1.6" ry="0.8" fill="#fff" opacity="0.55" transform="rotate(-35 10.4 9.9)" />
     </svg>
   );
 }
