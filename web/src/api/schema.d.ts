@@ -5321,6 +5321,11 @@ export interface components {
         ReviewLoad: {
             /** Due Now */
             due_now: number;
+            /**
+             * Horizons
+             * @default []
+             */
+            horizons: components["schemas"]["PlannerHorizon"][];
             /** Later */
             later: number;
             /** Later Today */

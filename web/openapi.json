@@ -7079,6 +7079,14 @@
             "title": "Due Now",
             "type": "integer"
           },
+          "horizons": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PlannerHorizon"
+            },
+            "title": "Horizons",
+            "type": "array"
+          },
           "later": {
             "title": "Later",
             "type": "integer"

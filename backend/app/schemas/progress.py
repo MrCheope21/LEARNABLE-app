@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from app.models.enums import StudyState
+from app.schemas.dashboard import PlannerHorizon
 
 
 class CurriculumProgress(BaseModel):
@@ -72,6 +73,8 @@ class ReviewLoad(BaseModel):
     next_7_days: int  # after tomorrow, up to 7 days from today
     later: int
     new_to_learn: int
+    # The dashboard's rows for this course alone: due now, within 1h, 4h, 1d, 3d, 7d (cumulative).
+    horizons: list[PlannerHorizon] = []
 
 
 class ExamPlan(BaseModel):

@@ -22,6 +22,7 @@ from app.models.enums import MemoryState, StudyState, XpReason
 from app.models.learning import LearningItem, ReviewState
 from app.models.review import Answer, Evaluation
 from app.models.rewards import XpAward
+from app.schemas.dashboard import PlannerHorizon
 from app.schemas.progress import (
     ChapterProgress,
     ConceptProgress,
@@ -36,6 +37,7 @@ from app.schemas.progress import (
     WeakConcept,
 )
 from app.services.courses.service import get_owned_course
+from app.services.planner import planner
 from app.services.review.pool import eligible_items
 from app.services.scheduling.store import policy_for, snapshot_of
 
@@ -187,9 +189,26 @@ def home_summary(db: Session, user_id: uuid.UUID, utc_offset_minutes: int = 0) -
         select(Course).where(Course.user_id == user_id).order_by(Course.created_at)
     ).all()
     summaries = [_course_summary(db, course, utc_offset_minutes) for course in courses]
-    fields = list(ReviewLoad.model_fields)
-    totals = ReviewLoad(**{f: sum(getattr(s.review_load, f) for s in summaries) for f in fields})
+    fields = [f for f in ReviewLoad.model_fields if f != "horizons"]
+    totals = ReviewLoad(
+        **{f: sum(getattr(s.review_load, f) for s in summaries) for f in fields},
+        horizons=_summed_horizons([s.review_load.horizons for s in summaries]),
+    )
     return HomeSummary(totals=totals, courses=summaries)
+
+
+def _summed_horizons(per_course: list[list[PlannerHorizon]]) -> list[PlannerHorizon]:
+    """All courses together, row by row (each course was counted at almost the same moment)."""
+    if not per_course or not per_course[0]:
+        return []
+    return [
+        PlannerHorizon(
+            key=first.key,
+            due_by=first.due_by,
+            items=sum(rows[i].items for rows in per_course if len(rows) > i),
+        )
+        for i, first in enumerate(per_course[0])
+    ]
 
 
 def _course_summary(db: Session, course: Course, utc_offset_minutes: int) -> CourseSummary:
@@ -289,6 +308,7 @@ def _review_load(db: Session, course_id: uuid.UUID, utc_offset_minutes: int) -> 
         "later": 0,
     }
     new = 0
+    reviewable: list[datetime] = []
     for state, due_at, paused_at in rows:
         if state is MemoryState.NEW:
             new += 1
@@ -296,6 +316,7 @@ def _review_load(db: Session, course_id: uuid.UUID, utc_offset_minutes: int) -> 
         if due_at is None or paused_at is not None:
             continue
         due = _aware(due_at)
+        reviewable.append(due)
         if due <= now:
             load["due_now"] += 1
             if due < start_of_today:
@@ -308,7 +329,7 @@ def _review_load(db: Session, course_id: uuid.UUID, utc_offset_minutes: int) -> 
             load["next_7_days"] += 1
         else:
             load["later"] += 1
-    return ReviewLoad(**load, new_to_learn=new)
+    return ReviewLoad(**load, new_to_learn=new, horizons=planner(reviewable, now).horizons)
 
 
 def _aware(value: datetime) -> datetime:

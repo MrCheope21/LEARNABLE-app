@@ -3,6 +3,7 @@ import { HelpTip } from "./HelpTip";
 import { Icon } from "./Icon";
 import type { Schemas } from "../api/client";
 import { useI18n } from "../i18n";
+import type { MessageKey } from "../i18n/messages/en";
 import { percent, studyMinutes } from "./labels";
 import { useLabels } from "./useLabels";
 
@@ -82,11 +83,14 @@ const ROUNDS_PER_NEW_ITEM = 3;
 export function ReviewLoadBlock({ load, title }: { load: Schemas["ReviewLoad"]; title?: string }) {
   const { t } = useI18n();
   const heading = title ?? t("planner.title");
+  // The dashboard's rows (now, 1h, 4h, 1 day, 3 days, 7 days; cumulative), for this course.
   const rows: { label: string; items: number; minutes: number; emphasis?: boolean }[] = [
-    { label: t("pb.dueNow"), items: load.due_now, minutes: studyMinutes(load.due_now), emphasis: load.due_now > 0 },
-    { label: t("pb.laterToday"), items: load.later_today, minutes: studyMinutes(load.later_today) },
-    { label: t("pb.tomorrow"), items: load.tomorrow, minutes: studyMinutes(load.tomorrow) },
-    { label: t("pb.next7"), items: load.next_7_days, minutes: studyMinutes(load.next_7_days) },
+    ...(load.horizons ?? []).map((h) => ({
+      label: t(`planner.${h.key}` as MessageKey),
+      items: h.items,
+      minutes: studyMinutes(h.items),
+      emphasis: h.key === "now" && h.items > 0,
+    })),
     {
       label: t("pb.newToLearn"),
       items: load.new_to_learn,
@@ -111,7 +115,7 @@ export function ReviewLoadBlock({ load, title }: { load: Schemas["ReviewLoad"]; 
         <caption className="sr-only">{t("pb.caption")}</caption>
         <thead>
           <tr>
-            <th scope="col">{t("pb.when")}</th>
+            <th scope="col">{t("planner.dueBy")}</th>
             <th scope="col">{t("pb.questions")}</th>
             <th scope="col">{t("pb.time")}</th>
           </tr>

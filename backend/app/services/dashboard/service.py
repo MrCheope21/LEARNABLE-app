@@ -32,8 +32,6 @@ from app.schemas.dashboard import (
     LearnAction,
     NextConcept,
     NextStep,
-    Planner,
-    PlannerHorizon,
     Streak,
     StreakDay,
     WeakConcept,
@@ -42,6 +40,7 @@ from app.schemas.dashboard import (
     XpSummary,
 )
 from app.services.courses.service import get_owned_course
+from app.services.planner import planner
 from app.services.review import progress
 from app.services.review.pool import eligible_items_for_user
 from app.services.rewards.service import local_day, zone
@@ -50,15 +49,6 @@ DEFAULT_ACTIVITY_WEEKS = 12
 MAX_ACTIVITY_WEEKS = 53
 # A streak longer than this is reported as this; bounds the scan.
 MAX_STREAK_DAYS = 400
-PLANNER_HORIZONS: tuple[tuple[str, timedelta], ...] = (
-    ("now", timedelta(0)),
-    ("1h", timedelta(hours=1)),
-    ("4h", timedelta(hours=4)),
-    # Rolling windows from now, not calendar days: "in 1 day" = the next 24 hours.
-    ("1d", timedelta(days=1)),
-    ("3d", timedelta(days=3)),
-    ("7d", timedelta(days=7)),
-)
 
 
 def dashboard(db: Session, user: User, weeks: int = DEFAULT_ACTIVITY_WEEKS) -> Dashboard:
@@ -82,12 +72,12 @@ def dashboard(db: Session, user: User, weeks: int = DEFAULT_ACTIVITY_WEEKS) -> D
         as_of=as_of,
         timezone=zone(user.timezone).key,
         today=today,
-        next_step=_next_step(cards, unfinished, _good_rounds(db, unfinished)),
+        next_step=_next_step(cards, _active(db, unfinished, as_of), _good_rounds(db, unfinished)),
         courses=cards,
         xp=XpSummary(total=xp_total, today=today_row.xp if today_row else 0),
         streak=_streak(db, user.id, today),
         goal=DailyGoal(target=user.daily_goal, done=today_row.attempts if today_row else 0),
-        planner=_planner(reviewable, as_of),
+        planner=planner(reviewable, as_of),
         activity=activity(db, user, weeks, today=today),
     )
 
@@ -402,6 +392,24 @@ def _unfinished_consolidations(db: Session, user_id: uuid.UUID) -> list[ReviewSe
 
 # --- Next step ---
 
+# An unfinished consolidation is suggested as the next step only while it is being worked on:
+# answered (or started) this recently. Left longer, it stays on its course card, not on top.
+ACTIVE_CONSOLIDATION_WINDOW = timedelta(hours=2)
+
+
+def _active(db: Session, sessions: list[ReviewSession], as_of: datetime) -> list[ReviewSession]:
+    """The open batches with activity within ACTIVE_CONSOLIDATION_WINDOW."""
+    if not sessions:
+        return []
+    rows = db.execute(
+        select(Answer.session_id, func.max(Answer.created_at))
+        .where(Answer.session_id.in_([s.id for s in sessions]))
+        .group_by(Answer.session_id)
+    ).all()
+    last_answer: dict[uuid.UUID, datetime] = {row[0]: row[1] for row in rows}
+    since = as_of - ACTIVE_CONSOLIDATION_WINDOW
+    return [s for s in sessions if _aware(last_answer.get(s.id) or s.started_at) >= since]
+
 
 def _good_rounds(db: Session, sessions: list[ReviewSession]) -> dict[uuid.UUID, int]:
     """Per open consolidation batch: the good answers its current item already has."""
@@ -414,14 +422,13 @@ def _next_step(
     cards: list[CourseCard], unfinished: list[ReviewSession], good_rounds: dict[uuid.UUID, int]
 ) -> NextStep:
     """One recommendation, by a fixed priority (docs/XP_AND_ACTIVITY.md §6):
-    1. resume an unfinished consolidation batch (its rounds are immediate: waiting loses them);
+    1. resume a consolidation batch being worked on right now (answered in the last 2 hours);
     2. review due items (the course with most due);
     3. continue new learning (the most recently studied course with something to learn);
     4. a course with no material yet: set it up (the most recently created);
     5. no course yet: create one; otherwise all caught up."""
-    # Courses put away are out of the recommendation (an archived course is also paused, so it
-    # has nothing due either).
-    cards = [c for c in cards if c.archived_at is None]
+    # Courses put away (paused or archived) are out of the recommendation.
+    cards = [c for c in cards if c.archived_at is None and not c.paused]
     titles = {c.id: c.title for c in cards}
     unfinished = [s for s in unfinished if s.course_id in titles]
     if unfinished:
@@ -515,20 +522,6 @@ def _reviewable_due_dates(db: Session, user_id: uuid.UUID) -> list[datetime]:
         .with_only_columns(ReviewState.due_at)
     ).scalars()
     return [_aware(due) for due in rows if due is not None]
-
-
-def _planner(due_dates: list[datetime], as_of: datetime) -> Planner:
-    horizons = []
-    for key, delta in PLANNER_HORIZONS:
-        due_by = as_of + delta
-        horizons.append(
-            PlannerHorizon(
-                key=key,  # type: ignore[arg-type]
-                due_by=due_by,
-                items=sum(1 for due in due_dates if due <= due_by),
-            )
-        )
-    return Planner(as_of=as_of, horizons=horizons)
 
 
 def _aware(value: datetime) -> datetime:
