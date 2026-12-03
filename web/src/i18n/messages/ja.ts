@@ -1394,4 +1394,6 @@ export const ja: Messages = {
   "guide.term.help.def": "ヒント、または回答前に開いた概念。ヘルプを使った正解は XP が半分になり、問題のレベルはそのままです。",
   "guide.term.priority": "優先度",
   "guide.term.priority.def": "問題の重要度。1 必須から 5 発展まで。何を先に学ぶかを決めます。",
+  "q.hintField": "ヒント",
+  "q.hintHelp": "（「ヒントを表示」で出ます。答えは書かず、方向を示してください。空欄なら自動作成）",
 };

@@ -28,6 +28,7 @@ FORMATO RISPOSTA APERTA
 # Titolo dell'argomento
 Domanda: testo della domanda
 Risposta: risposta completa
+Suggerimento: un indizio breve
 Priorità: numero da 1 a 5
 
 FORMATO RISPOSTA MULTIPLA
@@ -38,6 +39,7 @@ B) seconda opzione
 C) terza opzione
 D) quarta opzione
 Risposta: B
+Suggerimento: un indizio breve
 Priorità: numero da 1 a 5
 
 REGOLE SUL TESTO
@@ -61,6 +63,12 @@ DOMANDE CON IMMAGINE
 10. Usa solo le informazioni del materiale. Non inventare. Scrivi nella lingua del materiale.
 11. Se ti do domande già scritte, non cambiarne il senso: sistemale nel formato e assegna la priorità.
 
+SUGGERIMENTI (uno per ogni domanda)
+- È quello che lo studente vede se chiede aiuto prima di rispondere: deve aiutarlo a ricordare, senza dare la risposta.
+- Una sola frase, al massimo 200 caratteri: un punto di partenza, un collegamento, la struttura della risposta ("sono tre condizioni, due riguardano il soggetto"), un contrasto da tenere presente o una regola mnemonica.
+- Non ripetere la domanda e non scrivere le parole chiave della risposta, né cifre, date, nomi o la lettera giusta se sono la risposta.
+- Negli esercizi indica il primo passaggio o la formula da usare, non il risultato.
+
 PRIORITÀ (non dare 1 a tutto)
 1 = Essenziale: definizioni e concetti cardine, senza cui non si passa l'esame.
 2 = Importante: chiesto spesso, serve per capire il resto.
@@ -73,10 +81,12 @@ ESEMPIO
 # Principi della finanza aziendale
 Domanda: Che cosa stabilisce il principio di investimento della finanza aziendale?
 Risposta: Il principio di investimento stabilisce che l'impresa deve investire solo in progetti il cui rendimento atteso è superiore a una soglia minima di rendimento. La soglia dipende dal rischio del progetto e dalla struttura di finanziamento, mentre il rendimento atteso dipende dai flussi di cassa che il progetto genera.
+Suggerimento: parti dal confronto tra quanto un progetto rende e il minimo che deve rendere, e chiediti da cosa dipendono i due.
 Priorità: 1
 
 Domanda: Un progetto ha un rendimento atteso dell'8%. La soglia minima di rendimento, dato il suo rischio e il modo in cui è finanziato, è del 10%. Secondo il principio di investimento, l'impresa dovrebbe realizzarlo?
 Risposta: No. Il principio di investimento dice di investire solo se il rendimento atteso supera la soglia minima: qui l'8% è inferiore al 10%, quindi il progetto distruggerebbe valore e non va realizzato.
+Suggerimento: confronta i due tassi e chiediti quale dei due fa da asticella.
 Priorità: 2
 
 Domanda: Quale conseguenza delle asimmetrie informative si manifesta prima della conclusione del contratto finanziario?
@@ -85,6 +95,7 @@ B) La selezione avversa
 C) Il free riding
 D) L'insider trading
 Risposta: B
+Suggerimento: pensa al problema che nasce quando, prima di firmare, una parte non distingue controparti buone e cattive.
 Priorità: 3
 
 Quando hai finito, non aggiungere commenti. Ecco il materiale:
@@ -112,6 +123,7 @@ OPEN ANSWER FORMAT
 # Topic title
 Question: the question
 Answer: the complete answer
+Hint: a short clue
 Priority: a number from 1 to 5
 
 MULTIPLE CHOICE FORMAT
@@ -122,6 +134,7 @@ B) second option
 C) third option
 D) fourth option
 Answer: B
+Hint: a short clue
 Priority: a number from 1 to 5
 
 TEXT RULES
@@ -145,6 +158,12 @@ QUESTIONS WITH A PICTURE
 10. Use only information from the material. Don't invent. Write in the material's language.
 11. Questions I already wrote: keep their meaning, put them in the format and give each a priority.
 
+HINTS (one for every question)
+- It is what the student sees when asking for help before answering: it must help them remember, without giving the answer away.
+- One sentence, at most 200 characters: a starting point, a link, the shape of the answer ("there are three conditions, two about the person"), a contrast to keep in mind or a memory aid.
+- Don't repeat the question and don't write the answer's key words, nor figures, dates, names or the right letter when they are the answer.
+- For exercises, point to the first step or the formula, not the result.
+
 PRIORITY (don't give 1 to everything)
 1 = Essential: core definitions and ideas.
 2 = Important: often asked, needed for the rest.
@@ -157,6 +176,7 @@ EXAMPLE
 # The cell
 Question: What is the function of mitochondria?
 Answer: Mitochondria produce most of the cell's energy as ATP, through cellular respiration. They have their own DNA and a double membrane.
+Hint: think about what a cell needs to do any work, and which structure supplies it.
 Priority: 1
 
 Question: Which molecule do mitochondria mainly produce?
@@ -165,6 +185,7 @@ B) ATP
 C) DNA
 D) Insulin
 Answer: B
+Hint: it is the molecule cells spend like money to get things done.
 Priority: 3
 
 When you are done, add no comments. Here is the material:

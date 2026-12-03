@@ -46,6 +46,7 @@ class Card:
     answer: str
     topic: str | None = None
     priority: str | None = None
+    hint: str | None = None
     # A picture on the back of an Anki card: the expected drawing.
     answer_image: bytes | None = None
 
@@ -114,7 +115,7 @@ def convert(filename: str, data: bytes) -> Converted:
 
 # Lines the importer or the Markdown reader would take for a label, a heading or a code fence.
 _SPECIAL_LINE = re.compile(
-    r"^\s*(?:#|```|(?:[-*•]\s*)?(?:\d+\s*[.)]\s*)?(?:(?i:domanda|quesito|question|risposta|soluzione|answer|priorit[aà]|priority)\b|[DQRA]\s*\d*\s*:))"
+    r"^\s*(?:#|```|(?:[-*•]\s*)?(?:\d+\s*[.)]\s*)?(?:(?i:domanda|quesito|question|risposta|soluzione|answer|priorit[aà]|priority|suggerimento|indizio|hint)\b|[DQRA]\s*\d*\s*:))"
 )
 # Invisible, and removed again when the text is read (services/documents/cleaning.py).
 _GUARD = "​"
@@ -136,6 +137,8 @@ def _as_text(cards: list[Card]) -> str:
         out.append(f"Risposta: {_safe(card.answer)}")
         if card.priority:
             out.append(f"Priorità: {card.priority}")
+        if card.hint:
+            out.append(f"Suggerimento: {' '.join(card.hint.split())}")
         out.append("")
     return "\n".join(out).strip() + "\n"
 
@@ -163,6 +166,8 @@ def _as_docx(cards: list[Card]) -> bytes:
                 document.add_picture(io.BytesIO(card.answer_image), width=Cm(8))
         if card.priority:
             document.add_paragraph(f"Priorità: {card.priority}")
+        if card.hint:
+            document.add_paragraph(f"Suggerimento: {' '.join(card.hint.split())}")
         document.add_paragraph("")
     out = io.BytesIO()
     document.save(out)
@@ -186,6 +191,7 @@ _COLUMNS = {
         "tema",
     },
     "priority": {"priority", "priorità", "priorita", "importanza"},
+    "hint": {"hint", "suggerimento", "indizio", "aiuto"},
 }
 
 
@@ -221,7 +227,13 @@ def _cards_from_rows(rows: list[list[str]], sheet: str | None = None) -> list[Ca
         question, answer = cell(row, "question"), cell(row, "answer")
         if question and answer:
             cards.append(
-                Card(question, answer, cell(row, "topic") or sheet, cell(row, "priority") or None)
+                Card(
+                    question,
+                    answer,
+                    cell(row, "topic") or sheet,
+                    cell(row, "priority") or None,
+                    hint=cell(row, "hint") or None,
+                )
             )
     return cards
 

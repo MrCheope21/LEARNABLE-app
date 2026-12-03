@@ -1394,4 +1394,6 @@ export const de: Messages = {
   "guide.term.help.def": "Der Hinweis oder das vor der Antwort geöffnete Konzept. Eine richtige Antwort mit Hilfe bringt halbe XP und lässt die Frage auf ihrer Stufe.",
   "guide.term.priority": "Priorität",
   "guide.term.priority.def": "Wie wichtig eine Frage ist, von 1 Essenziell bis 5 Vertiefung. Sie entscheidet, was zuerst kommt.",
+  "q.hintField": "Hinweis",
+  "q.hintHelp": "(erscheint bei „Hinweis anzeigen“: die Richtung weisen, ohne die Antwort zu verraten. Leer: ein automatischer)",
 };

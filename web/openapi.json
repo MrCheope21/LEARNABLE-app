@@ -4202,6 +4202,18 @@
             "title": "Expected Knowledge",
             "type": "string"
           },
+          "hint": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint"
+          },
           "objective": {
             "default": "",
             "maxLength": 2000,
@@ -4321,6 +4333,17 @@
           "expected_knowledge": {
             "title": "Expected Knowledge",
             "type": "string"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint"
           },
           "id": {
             "format": "uuid",
@@ -4508,6 +4531,18 @@
               }
             ],
             "title": "Expected Knowledge"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint"
           },
           "objective": {
             "anyOf": [

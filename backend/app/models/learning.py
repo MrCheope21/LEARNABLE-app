@@ -63,6 +63,8 @@ class LearningItem(Base):
     # The reference answer, grounded in the sources; what answers are evaluated against.
     expected_knowledge: Mapped[str] = mapped_column(Text, default="")
     essential_points: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Written by the question's author: shown by "Show hint" instead of the automatic cues.
+    hint: Mapped[str | None] = mapped_column(String(300), default=None)
     role: Mapped[LearningItemRole] = mapped_column(_enum(LearningItemRole, "learning_item_role"))
     # Whether it takes part in spaced repetition. Starts from the role (trainable roles: on) and
     # is the user's to change; turning it off keeps sources, questions and history.

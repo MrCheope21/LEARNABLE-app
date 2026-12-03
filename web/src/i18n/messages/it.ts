@@ -1394,4 +1394,6 @@ export const it: Messages = {
   "guide.term.help.def": "Il suggerimento, o il concetto aperto prima di rispondere. Una risposta giusta con aiuto vale metà XP e lascia la domanda al suo livello.",
   "guide.term.priority": "Priorità",
   "guide.term.priority.def": "Quanto conta una domanda, da 1 Essenziale a 5 Approfondimento. Decide cosa viene prima.",
+  "q.hintField": "Suggerimento",
+  "q.hintHelp": "(compare con «Mostra suggerimento»: indirizza senza dare la risposta. Vuoto: ne crea uno automatico)",
 };

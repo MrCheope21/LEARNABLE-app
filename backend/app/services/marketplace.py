@@ -396,6 +396,7 @@ def _item(
         "objective": item.objective,
         "expected_knowledge": item.expected_knowledge,
         "essential_points": list(item.essential_points),
+        "hint": item.hint,
         "role": item.role.value,
         "difficulty": item.difficulty,
         "priority": item.priority,
@@ -916,6 +917,7 @@ def _sync_item(
         item.objective = data["objective"]
         item.expected_knowledge = data["expected_knowledge"]
         item.essential_points = list(data["essential_points"])
+        item.hint = data.get("hint")
         item.role = LearningItemRole(data["role"])
         item.difficulty = data["difficulty"]
         item.order = order
@@ -972,6 +974,7 @@ def _item_create(data: dict[str, Any]) -> LearningItemCreate:
         objective=data["objective"],
         expected_knowledge=data["expected_knowledge"],
         essential_points=data["essential_points"],
+        hint=data.get("hint"),
         role=LearningItemRole(data["role"]),
         difficulty=data["difficulty"],
         priority=data["priority"],

@@ -1395,4 +1395,6 @@ export const zh: Messages = {
   "guide.term.help.def": "提示，或作答前打开的概念。借助帮助答对只得一半 XP，且题目保持在当前级别。",
   "guide.term.priority": "优先级",
   "guide.term.priority.def": "题目的重要程度，从 1 必备到 5 拓展。决定先学什么。",
+  "q.hintField": "提示",
+  "q.hintHelp": "（点击“显示提示”时显示：指明方向，但不给出答案。留空则自动生成）",
 };

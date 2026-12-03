@@ -1394,4 +1394,6 @@ export const fr: Messages = {
   "guide.term.help.def": "L’indice, ou le concept ouvert avant de répondre. Une bonne réponse avec aide vaut la moitié des XP et laisse la question à son niveau.",
   "guide.term.priority": "Priorité",
   "guide.term.priority.def": "L’importance d’une question, de 1 Essentielle à 5 Approfondissement. Elle décide de ce qui passe en premier.",
+  "q.hintField": "Indice",
+  "q.hintHelp": "(affiché avec « Afficher l’indice » : oriente sans donner la réponse. Vide : un indice automatique)",
 };

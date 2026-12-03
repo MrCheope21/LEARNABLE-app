@@ -4279,6 +4279,8 @@ export interface components {
              * @default
              */
             expected_knowledge: string;
+            /** Hint */
+            hint?: string | null;
             /**
              * Objective
              * @default
@@ -4326,6 +4328,8 @@ export interface components {
             essential_points: string[];
             /** Expected Knowledge */
             expected_knowledge: string;
+            /** Hint */
+            hint?: string | null;
             /**
              * Id
              * Format: uuid
@@ -4378,6 +4382,8 @@ export interface components {
             essential_points?: string[] | null;
             /** Expected Knowledge */
             expected_knowledge?: string | null;
+            /** Hint */
+            hint?: string | null;
             /** Objective */
             objective?: string | null;
             /** Order */

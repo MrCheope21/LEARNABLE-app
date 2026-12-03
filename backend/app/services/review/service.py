@@ -86,7 +86,7 @@ from app.services.evaluation.resolver import RESOLVER_VERSION, repeat_offered, r
 from app.services.learning import choices
 from app.services.review import pool, progress
 from app.services.rewards import service as rewards
-from app.services.rewards.hints import build_cues
+from app.services.rewards.hints import Cues, build_cues
 from app.services.scheduling.policy import SchedulingError, Transition
 from app.services.scheduling.store import (
     policy_for,
@@ -275,14 +275,27 @@ def _round(
     return min(progress.good_answers(db, session.id, item.id) + 1, needed), needed
 
 
+def _automatic_cues(item: LearningItem, question: QuestionFormulation) -> Cues | None:
+    """Cues cut from the reference when the author wrote no hint. None for multiple choice: its
+    reference is the right option itself, so any cue would give it away."""
+    if item.answer_format == choices.CHOICE:
+        return None
+    return build_cues(list(item.essential_points), item.expected_knowledge, question.text)
+
+
 def _hint_state(
     db: Session, session: ReviewSession, item: LearningItem, question: QuestionFormulation
 ) -> HintState:
-    cues = build_cues(list(item.essential_points), item.expected_knowledge, question.text)
+    written = (item.hint or "").strip()
+    cues = None if written else _automatic_cues(item, question)
     revealed = rewards.hint_for_slot(db, session.id, session.position)
     if revealed is not None and revealed.text == "":
         # Only the concept was looked at: help is used, the hint itself can still be shown.
-        return HintState(available=cues is not None, revealed=False, text=None, helped=True)
+        return HintState(
+            available=bool(written) or cues is not None, revealed=False, text=None, helped=True
+        )
+    if revealed is not None and written:
+        return HintState(available=True, revealed=True, text=revealed.text, helped=True)
     if revealed is not None:
         return HintState(
             available=True,
@@ -294,7 +307,7 @@ def _hint_state(
             else [t.strip() for t in revealed.text.split(",") if t.strip()],
             helped=True,
         )
-    available = session.intent is not SessionIntent.LEARN and cues is not None
+    available = session.intent is not SessionIntent.LEARN and (bool(written) or cues is not None)
     return HintState(available=available, revealed=False, text=None)
 
 
@@ -321,12 +334,14 @@ def reveal_hint(db: Session, user_id: uuid.UUID, session_id: uuid.UUID) -> HintS
             details={"reason": "hint_unavailable"},
         )
     question = _pick_question(item)
-    cues = build_cues(list(item.essential_points), item.expected_knowledge, question.text)
-    if cues is None:
-        raise ConflictError(
-            "There's no hint for this question.", details={"reason": "hint_unavailable"}
-        )
-    text = cues.text
+    text = (item.hint or "").strip()[:300]
+    if not text:
+        cues = _automatic_cues(item, question)
+        if cues is None:
+            raise ConflictError(
+                "There's no hint for this question.", details={"reason": "hint_unavailable"}
+            )
+        text = cues.text
     if existing is not None:
         # The concept was looked at first: the same help, now with the hint's words.
         existing.text = text

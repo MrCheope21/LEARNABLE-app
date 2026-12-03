@@ -518,6 +518,7 @@ function ItemEditor({ item, onSaved }: { item: Item; onSaved: () => void }) {
   const [removed, setRemoved] = useState<string[]>([]);
   const [answer, setAnswer] = useState(item.expected_knowledge);
   const [points, setPoints] = useState(item.essential_points.join("\n"));
+  const [hint, setHint] = useState(item.hint ?? "");
   const [priority, setPriority] = useState(item.priority);
   // Multiple choice: on when the item has options; off sends [] to turn it back into a written answer.
   const [choosing, setChoosing] = useState(item.answer_format === "CHOICE");
@@ -546,6 +547,7 @@ function ItemEditor({ item, onSaved }: { item: Item; onSaved: () => void }) {
         title: title.trim(),
         expected_knowledge: answer,
         essential_points: keyPoints,
+        hint: hint.trim(),
         priority,
         ...(choices !== undefined ? { choices } : {}),
       });
@@ -659,6 +661,10 @@ function ItemEditor({ item, onSaved }: { item: Item; onSaved: () => void }) {
       <label>
         {t("q.keyPoints")}
         <textarea rows={3} value={points} onChange={(e) => setPoints(e.target.value)} />
+      </label>
+      <label>
+        {t("q.hintField")} <span className="hint">{t("q.hintHelp")}</span>
+        <textarea rows={2} maxLength={300} value={hint} onChange={(e) => setHint(e.target.value)} />
       </label>
       <ErrorBanner error={save.error} />
       <div className="actions">

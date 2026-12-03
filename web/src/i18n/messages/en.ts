@@ -1394,6 +1394,8 @@ export const en = {
   "guide.term.help.def": "The hint, or the concept opened before answering. A right answer with help earns half XP and keeps the question at its level.",
   "guide.term.priority": "Priority",
   "guide.term.priority.def": "How much a question matters, from 1 Essential to 5 In depth. It decides what comes first.",
+  "q.hintField": "Hint",
+  "q.hintHelp": "(shown with “Show hint”: point in the right direction without giving the answer. Empty: an automatic one)",
 } as const;
 
 export type MessageKey = keyof typeof en;

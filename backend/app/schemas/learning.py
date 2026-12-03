@@ -95,6 +95,7 @@ class LearningItemRead(BaseModel):
     objective: str
     expected_knowledge: str
     essential_points: list[str]
+    hint: str | None = None
     role: LearningItemRole
     in_training: bool
     difficulty: int
@@ -116,6 +117,8 @@ class LearningItemCreate(InputModel):
     objective: Description = ""
     expected_knowledge: ExpectedKnowledge = ""
     essential_points: EssentialPoints = Field(default_factory=list)
+    # A hint for "Show hint", written by the author; it must not give the answer away.
+    hint: Annotated[str, Field(max_length=300)] | None = None
     role: LearningItemRole = LearningItemRole.CORE_TRAINABLE
     difficulty: Difficulty = 3
     # None: from the role (CORE_TRAINABLE → Essential, ...).
@@ -130,6 +133,8 @@ class LearningItemUpdate(PatchModel):
     objective: Description | None = None
     expected_knowledge: ExpectedKnowledge | None = None
     essential_points: EssentialPoints | None = None
+    # "" removes the author's hint (the automatic cues come back).
+    hint: Annotated[str, Field(max_length=300)] | None = None
     role: LearningItemRole | None = None
     difficulty: Difficulty | None = None
     priority: Priority | None = None

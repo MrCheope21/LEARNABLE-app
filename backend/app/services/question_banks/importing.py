@@ -38,6 +38,7 @@ NO_PAIRS = (
 _TITLE_CHARS = 200
 _OBJECTIVE_CHARS = 2000
 _POINT_CHARS = 500
+_HINT_CHARS = 300
 _MAX_POINTS = 6
 _DEFAULT_TOPIC = {"it": "Domande"}
 _DEFAULT_TOPIC_EN = "Questions"
@@ -254,7 +255,8 @@ def _priority(pair: QuestionAnswer) -> tuple[QuestionAnswer, int | None]:
 
     question = _PRIORITY_LINE.sub(take, pair.question).strip()
     answer = _PRIORITY_LINE.sub(take, pair.answer).strip()
-    return replace(pair, question=question, answer=answer), found
+    hint = _PRIORITY_LINE.sub(take, pair.hint).strip()
+    return replace(pair, question=question, answer=answer, hint=hint), found
 
 
 def _picture(images: list[bytes] | None, index: int) -> bytes:
@@ -274,6 +276,7 @@ def _multiple_choice(pair: QuestionAnswer) -> tuple[str, list[Choice]] | None:
 
 
 def _item_for(pair: QuestionAnswer, priority: int | None) -> LearningItemCreate:
+    hint = _shorten(pair.hint, _HINT_CHARS) if pair.hint else None
     found = _multiple_choice(pair)
     if found is not None:
         stem, options = found
@@ -288,6 +291,7 @@ def _item_for(pair: QuestionAnswer, priority: int | None) -> LearningItemCreate:
             priority=priority,
             questions=[question],
             choices=options,
+            hint=hint,
         )
     # model_construct: the user's full answer is kept even beyond the API's input limits, which
     # exist for hand-typed edits; only database column sizes are enforced, by cutting.
@@ -303,6 +307,7 @@ def _item_for(pair: QuestionAnswer, priority: int | None) -> LearningItemCreate:
         difficulty=3,
         priority=priority,
         questions=[question],
+        hint=hint,
     )
 
 

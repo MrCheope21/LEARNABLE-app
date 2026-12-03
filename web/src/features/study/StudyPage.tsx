@@ -353,6 +353,7 @@ function Answer({
         </div>
         <h2 className="question">{card.question.text}</h2>
         {card.question_image && <QuestionImage itemId={card.learning_item_id} />}
+        <HintBox card={card} s={s} disabled={submitting} revealedOnly />
         <ChoicePicker
           questionId={card.question.id}
           choices={card.choices}
@@ -367,6 +368,7 @@ function Answer({
           </button>
         </div>
         <div className="answer-help" role="group" aria-label={t("study.helpGroup")}>
+          <HintBox card={card} s={s} disabled={submitting} askOnly />
           <StudyConceptButton card={card} s={s} disabled={submitting} openConcept={openConcept} />
           <button type="button" className="help-chip" disabled={submitting || s.working} onClick={() => void s.skip()}>
             <Icon name="skip" size={18} /> {t("study.skip")}

@@ -1394,4 +1394,6 @@ export const es: Messages = {
   "guide.term.help.def": "La pista, o el concepto abierto antes de responder. Una respuesta correcta con ayuda vale la mitad de XP y deja la pregunta en su nivel.",
   "guide.term.priority": "Prioridad",
   "guide.term.priority.def": "Cuánto importa una pregunta, de 1 Esencial a 5 Profundización. Decide qué va primero.",
+  "q.hintField": "Pista",
+  "q.hintHelp": "(aparece con «Mostrar pista»: orienta sin dar la respuesta. Vacío: una automática)",
 };

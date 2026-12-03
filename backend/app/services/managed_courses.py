@@ -40,6 +40,7 @@ _CONTENT: dict[type, frozenset[str]] = {
             "objective",
             "expected_knowledge",
             "essential_points",
+            "hint",
             "role",
             "difficulty",
             # `priority` is the user's own; the author's is `origin_priority`.

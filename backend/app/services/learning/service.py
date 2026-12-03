@@ -287,6 +287,7 @@ def new_item(
         objective=proposed.objective,
         expected_knowledge=proposed.expected_knowledge,
         essential_points=list(proposed.essential_points),
+        hint=(getattr(proposed, "hint", None) or "").strip() or None,
         role=proposed.role,
         priority=getattr(proposed, "priority", None) or default_priority(proposed.role),
         # An item can only be trained if there is something to ask.
@@ -360,6 +361,8 @@ def update_item(
     item = get_owned_item(db, user_id, item_id)
     changes = payload.model_dump(exclude_unset=True)
     options = changes.pop("choices", None)
+    if "hint" in changes:
+        changes["hint"] = (changes["hint"] or "").strip() or None
     for field, value in changes.items():
         setattr(item, field, value)
     if "choices" in payload.model_fields_set:
