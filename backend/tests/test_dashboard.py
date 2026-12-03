@@ -12,10 +12,11 @@ from sqlalchemy import select
 from test_review import FULL, answer, concept, item, make_due, memory, start
 from test_xp_consolidation import studied
 
+from app.models.review import Answer, ReviewSession
 from app.models.rewards import DailyActivity
 from app.models.user import User
 from app.services.dashboard import service as dashboard_service
-from app.services.rewards.hints import build_hint
+from app.services.rewards.hints import build_cues
 from app.services.rewards.service import local_day
 from app.storage.documents import LocalDocumentStorage, S3DocumentStorage, StoredFileMissingError
 
@@ -178,7 +179,7 @@ def test_goal_and_xp_today_count_completed_answers(client, learner):
     consolidate(client, headers, c["id"])
 
     data = get_dashboard(client, headers)
-    assert data["xp"] == {"total": 60, "today": 60}
+    assert data["xp"] == {"total": 30, "today": 30}
     assert data["goal"]["done"] == 3
     assert data["streak"]["current"] == 1
     assert data["streak"]["today_complete"] is True
@@ -347,26 +348,48 @@ def test_dashboard_query_count_does_not_grow_with_courses(client, learner, engin
 
 
 @pytest.mark.parametrize(
-    ("points", "reference", "expected"),
+    ("points", "reference", "question", "count", "terms"),
     [
         (
             ["consegna di denaro", "obbligo di restituzione"],
             "Consegna di denaro e obbligo.",
-            "consegna…",
+            "Che cos'è il mutuo?",
+            2,
+            ["consegna", "restituzione"],
         ),
+        # Words the question already contains are no cue.
         (
             ["Il deposito bancario trasferisce la proprietà del denaro alla banca"],
             "Il deposito bancario trasferisce la proprietà del denaro alla banca, "
             "che deve restituirlo.",
-            "Il deposito bancario…",
+            "Che cos'è il deposito bancario?",
+            1,
+            ["trasferisce"],
         ),
-        ([], "Sì.", None),
-        ([], "", None),
-        (["ok"], "ok", None),
+        # At most four terms, one per key point.
+        (
+            ["primo elemento", "secondo elemento", "terzo elemento", "quarto elemento", "quinto"],
+            "x",
+            "",
+            5,
+            ["elemento", "secondo", "elemento"],
+        ),
+        ([], "Sì.", "", None, None),
+        ([], "", "", None, None),
+        (["ok"], "ok", "", None, None),
     ],
 )
-def test_hint_is_a_cue_not_the_answer(points, reference, expected):
-    assert build_hint(points, reference) == expected
+def test_hint_cues_are_terms_and_a_count_not_the_answer(points, reference, question, count, terms):
+    cues = build_cues(points, reference, question)
+    if count is None:
+        assert cues is None
+        return
+    assert cues is not None
+    assert cues.point_count == count
+    assert len(cues.terms) <= 4
+    assert len(set(cues.terms)) == len(cues.terms)
+    if len(points) < 3:
+        assert cues.terms == terms
 
 
 # --- Downloads and storage ---
@@ -503,3 +526,45 @@ def test_local_storage_leaves_no_partial_file_on_failure(tmp_path, monkeypatch):
 
 def test_dashboard_default_weeks_constant():
     assert dashboard_service.DEFAULT_ACTIVITY_WEEKS == 12
+
+
+def test_an_old_or_paused_consolidation_is_not_the_next_step(client, learner, db_session):
+    """Suggested only while it is being answered: not after two hours away, not when the course
+    is paused. It stays on the course card to resume from there."""
+    headers, course_id, topic_id = learner
+    c = concept(client, headers, topic_id)
+    item(client, headers, c["id"])
+    session = studied(client, headers, c["id"]).json()
+    answer(client, headers, session["id"], FULL)
+    assert get_dashboard(client, headers)["next_step"]["kind"] == "resume_consolidation"
+
+    client.post(f"/api/v1/courses/{course_id}/pause", headers=headers)
+    assert get_dashboard(client, headers)["next_step"]["kind"] != "resume_consolidation"
+    client.post(f"/api/v1/courses/{course_id}/resume", headers=headers)
+    assert get_dashboard(client, headers)["next_step"]["kind"] == "resume_consolidation"
+
+    old = datetime.now(UTC) - timedelta(hours=3)
+    answers = select(Answer).where(Answer.session_id == uuid.UUID(session["id"]))
+    for row in db_session.scalars(answers):
+        row.created_at = old
+    db_session.get(ReviewSession, uuid.UUID(session["id"])).started_at = old
+    db_session.commit()
+    data = get_dashboard(client, headers)
+    assert data["next_step"]["kind"] != "resume_consolidation"
+    assert data["courses"][0]["learn"]["kind"] == "resume"
+
+
+def test_course_planner_uses_the_dashboard_horizons(client, learner, db_session):
+    """The course page shows the same rows as the dashboard, for that course alone."""
+    headers, course_id, topic_id = learner
+    c = concept(client, headers, topic_id)
+    items = [item(client, headers, c["id"], title=f"Voce {n}") for n in range(4)]
+    consolidate(client, headers, c["id"], rounds=12)
+    offsets = [timedelta(minutes=-5), timedelta(minutes=30), timedelta(hours=20), timedelta(days=5)]
+    for it, offset in zip(items, offsets, strict=True):
+        state = memory(db_session, it["id"])
+        state.due_at = datetime.now(UTC) + offset
+        db_session.commit()
+    load = client.get(f"/api/v1/courses/{course_id}/review-load", headers=headers).json()
+    horizons = {h["key"]: h["items"] for h in load["horizons"]}
+    assert horizons == {"now": 1, "1h": 2, "4h": 2, "1d": 3, "3d": 3, "7d": 4}

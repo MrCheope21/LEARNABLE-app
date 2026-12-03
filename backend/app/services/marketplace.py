@@ -17,7 +17,7 @@ Before getting access, a listing shows its presentation and size only (schemas/m
 import uuid
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, InvalidRequestError, NotFoundError
@@ -25,7 +25,13 @@ from app.db.types import utc_now
 from app.models.course import Chapter, Concept, Course, CourseSettings, Topic
 from app.models.enums import ItemGenerationStatus, LearningItemRole, QuestionType
 from app.models.learning import LearningItem, QuestionFormulation
-from app.models.marketplace import MarketplaceAcquisition, MarketplaceListing
+from app.models.marketplace import (
+    MarketplaceAcquisition,
+    MarketplaceListing,
+    MarketplaceReview,
+    MarketplaceUpdate,
+)
+from app.models.review import Answer
 from app.models.user import User
 from app.schemas.learning import LearningItemCreate, QuestionCreate
 from app.schemas.marketplace import (
@@ -33,19 +39,32 @@ from app.schemas.marketplace import (
     Category,
     ChapterSize,
     CourseOrigin,
+    GiftRead,
+    Gifts,
     Level,
     ListingDetail,
     ListingInfo,
+    ListingPrice,
     ListingPublish,
+    ListingReview,
+    ListingReviews,
     ListingSize,
     ListingSort,
+    ListingStats,
     ListingSummary,
     MyListing,
+    PreviewQuestion,
+    PriorityCount,
+    ReviewWrite,
+    StudyLevel,
+    UpdateRead,
 )
-from app.services import drawings
+from app.services import drawings, interests, notifications, payments
 from app.services.courses.service import get_owned_course
+from app.services.learning import choices
 from app.services.learning.service import new_item
 from app.services.managed_courses import ensure_editable, syncing
+from app.services.review import progress
 from app.storage.documents import DocumentStorage
 
 MAX_ITEMS = 5000
@@ -65,11 +84,16 @@ def publish(
     user_id: uuid.UUID,
     course_id: uuid.UUID,
     payload: ListingPublish,
+    gateway: payments.PaymentGateway | None = None,
 ) -> MyListing:
-    """Publishes the course, or republishes it as a new version: everyone with access gets it."""
+    """Publishes the course, or republishes it as a new version: everyone with access gets it
+    and is told, with the author's note about what changed when there is one."""
     course = get_owned_course(db, user_id, course_id)
     # A course from the marketplace is someone else's work.
     ensure_editable(course)
+    author = db.get(User, user_id)
+    if author is not None:
+        payments.check_price(author, payload.price_cents, gateway)
     item_count = db.scalar(
         select(func.count()).select_from(LearningItem).where(LearningItem.course_id == course.id)
     )
@@ -81,6 +105,9 @@ def publish(
         )
     listing = _listing_of(db, course)
     old_drawings = [i["key"] for i in _snapshot_items(listing.snapshot) if i["drawing_type"]]
+    old_drawings += [
+        f"q-{i['key']}" for i in _snapshot_items(listing.snapshot) if i.get("question_image_type")
+    ]
     old_version = listing.version
     listing.version += 1
     _set_info(listing, payload)
@@ -93,6 +120,11 @@ def publish(
     listing.item_count = item_count
     db.flush()
     _sync_all(db, storage, listing)
+    if old_version >= 1:
+        _tell(db, listing, "course_update", payload.update_note, version=listing.version)
+    else:
+        # The first publication: whoever follows one of its tags hears about it.
+        interests.tell_new_course(db, listing)
     db.commit()
     # The previous version's drawings, now that every course with access has the new ones.
     for key in old_drawings:
@@ -102,13 +134,21 @@ def publish(
 
 
 def save_info(
-    db: Session, user_id: uuid.UUID, course_id: uuid.UUID, payload: ListingInfo
+    db: Session,
+    user_id: uuid.UUID,
+    course_id: uuid.UUID,
+    payload: ListingInfo,
+    gateway: payments.PaymentGateway | None = None,
 ) -> MyListing:
     """Saves the course's sales page. Before publishing it's a draft nobody else sees; once
-    published, the new text shows at once (no new version: the content doesn't change)."""
+    published, the new text and price show at once (no new version: the content doesn't
+    change, and whoever has the course keeps it)."""
     course = get_owned_course(db, user_id, course_id)
     ensure_editable(course)
     listing = _listing_of(db, course)
+    author = db.get(User, user_id)
+    if author is not None and (listing.status == PUBLISHED or gateway is None):
+        payments.check_price(author, payload.price_cents, gateway)
     _set_info(listing, payload)
     if listing.status == DRAFT:
         listing.language = course.language
@@ -152,8 +192,100 @@ def _set_info(listing: MarketplaceListing, info: ListingInfo) -> None:
     listing.outcomes = [o.strip() for o in info.outcomes if o.strip()]
     listing.audience = info.audience
     listing.level = info.level.value
+    listing.study_level = info.study_level.value
+    listing.author_about = info.author_about
     listing.category = info.category.value
     listing.tags = list(dict.fromkeys(t.strip() for t in info.tags if t.strip()))
+    listing.price_cents = info.price_cents
+    listing.preview_count = info.preview_count
+
+
+# --- Telling the people who have the course ---
+
+
+def _tell(
+    db: Session,
+    listing: MarketplaceListing,
+    kind: str,
+    note: str,
+    *,
+    version: int | None = None,
+) -> int:
+    """A notification to everyone with access; a note is also kept as the listing's "What's
+    new". Returns how many people were told. The caller commits."""
+    note = note.strip()
+    user_ids = list(
+        db.scalars(
+            select(MarketplaceAcquisition.user_id).where(
+                MarketplaceAcquisition.listing_id == listing.id
+            )
+        )
+    )
+    data: dict[str, Any] = {"listing_id": str(listing.id), "title": listing.title}
+    if kind == "course_update":
+        data |= {"version": version, "note": note[:300]}
+    else:
+        data |= {"message": note[:300]}
+    for user_id in user_ids:
+        notifications.notify(
+            db,
+            user_id,
+            kind,
+            actor_id=listing.author_id,
+            data=data,
+            link=f"/marketplace/{listing.id}",
+        )
+    if note:
+        db.add(
+            MarketplaceUpdate(
+                listing_id=listing.id, version=version, note=note, recipients=len(user_ids)
+            )
+        )
+    return len(user_ids)
+
+
+def announce(db: Session, user_id: uuid.UUID, course_id: uuid.UUID, message: str) -> int:
+    """The author writes to everyone who has the course, between versions."""
+    course = get_owned_course(db, user_id, course_id)
+    listing = db.scalar(
+        select(MarketplaceListing).where(MarketplaceListing.source_course_id == course.id)
+    )
+    if listing is None or listing.status == DRAFT:
+        raise ConflictError("This course isn't published.", details={"reason": "not_published"})
+    told = _tell(db, listing, "course_announcement", message)
+    db.commit()
+    return told
+
+
+def update_recipients(db: Session, listing_id: uuid.UUID) -> list[tuple[str, str]]:
+    """(email, language) of the people with access who take emails about their courses."""
+    rows = db.execute(
+        select(User.email, User.language)
+        .join(MarketplaceAcquisition, MarketplaceAcquisition.user_id == User.id)
+        .where(
+            MarketplaceAcquisition.listing_id == listing_id,
+            User.email_updates.is_(True),
+            User.is_active.is_(True),
+        )
+    ).all()
+    return [(row[0], row[1]) for row in rows]
+
+
+def update_email(title: str, note: str, link: str, language: str) -> tuple[str, str]:
+    """The email about a new version or an announcement, in Italian or English."""
+    if language == "it":
+        return (
+            f"Recallable: novità sul corso «{title}»",
+            f"L'autore del corso «{title}» ha scritto a chi ce l'ha:\n\n{note}\n\n"
+            f"Apri il corso: {link}\n\n"
+            "Non vuoi queste email? Impostazioni → Notifiche.\n",
+        )
+    return (
+        f"Recallable: news about the course “{title}”",
+        f"The author of “{title}” wrote to everyone who has it:\n\n{note}\n\n"
+        f"Open the course: {link}\n\n"
+        "Don't want these emails? Settings → Notifications.\n",
+    )
 
 
 def unpublish(db: Session, user_id: uuid.UUID, listing_id: uuid.UUID) -> MyListing:
@@ -247,6 +379,13 @@ def _item(
     storage: DocumentStorage, listing: MarketplaceListing, item: LearningItem
 ) -> dict[str, Any]:
     key = item.id.hex
+    question_image_type = None
+    if item.question_image_type:
+        storage.save(
+            _listing_drawing_key(listing.id, listing.version, f"q-{key}"),
+            storage.load(drawings.question_image_key(item)),
+        )
+        question_image_type = item.question_image_type
     drawing_type = None
     if item.answer_format == "DRAWING" and item.reference_drawing_type:
         # The listing keeps its own copy: the author can change or delete theirs later.
@@ -261,14 +400,48 @@ def _item(
         "objective": item.objective,
         "expected_knowledge": item.expected_knowledge,
         "essential_points": list(item.essential_points),
+        "hint": item.hint,
         "role": item.role.value,
         "difficulty": item.difficulty,
         "priority": item.priority,
         "drawing_type": drawing_type,
+        "question_image_type": question_image_type,
+        "choices": item.choices,
         "questions": [
             {"question_type": q.question_type.value, "text": q.text} for q in item.questions
         ],
     }
+
+
+# The free sample on every sales page: the first chapter's questions and answers, to read only
+# (owner decision, 2026-11-29). Capped so a very long first chapter isn't given away whole.
+PREVIEW_MAX = 40
+
+
+def _first_chapter_items(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
+    chapters = snapshot.get("chapters", [])
+    if not chapters:
+        return []
+    return [
+        item
+        for topic in chapters[0]["topics"]
+        for concept in topic["concepts"]
+        for item in concept["items"]
+    ]
+
+
+def _priority_counts(snapshot: dict[str, Any]) -> list[PriorityCount]:
+    counts = dict.fromkeys(range(1, 6), 0)
+    for item in _snapshot_items(snapshot):
+        priority = int(item.get("priority") or 2)
+        if priority in counts:
+            counts[priority] += 1
+    return [PriorityCount(priority=p, questions=n) for p, n in counts.items()]
+
+
+def _first_chapter_title(snapshot: dict[str, Any]) -> str | None:
+    chapters = snapshot.get("chapters", [])
+    return str(chapters[0]["title"]) if chapters else None
 
 
 def _snapshot_items(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
@@ -293,6 +466,8 @@ def browse(
     language: str | None = None,
     size: ListingSize | None = None,
     level: Level | None = None,
+    study_level: StudyLevel | None = None,
+    price: ListingPrice | None = None,
     sort: ListingSort = ListingSort.POPULAR,
     limit: int = 50,
 ) -> list[ListingSummary]:
@@ -311,6 +486,12 @@ def browse(
         stmt = stmt.where(MarketplaceListing.language == language)
     if level is not None:
         stmt = stmt.where(MarketplaceListing.level == level.value)
+    if study_level is not None:
+        stmt = stmt.where(MarketplaceListing.study_level == study_level.value)
+    if price == "free":
+        stmt = stmt.where(MarketplaceListing.price_cents == 0)
+    elif price == "paid":
+        stmt = stmt.where(MarketplaceListing.price_cents > 0)
     if size is not None:
         low, high = SIZE_BOUNDS[size]
         stmt = stmt.where(MarketplaceListing.item_count >= low)
@@ -322,6 +503,14 @@ def browse(
             MarketplaceListing.published_at.desc(),
         ),
         ListingSort.NEWEST: (MarketplaceListing.published_at.desc(),),
+        # Mean stars, courses without reviews last; more reviews break ties.
+        ListingSort.BEST_RATED: (
+            (MarketplaceListing.rating_sum * 1.0 / func.nullif(MarketplaceListing.rating_count, 0))
+            .desc()
+            .nulls_last(),
+            MarketplaceListing.rating_count.desc(),
+            MarketplaceListing.published_at.desc(),
+        ),
         ListingSort.LARGEST: (
             MarketplaceListing.item_count.desc(),
             MarketplaceListing.published_at.desc(),
@@ -332,10 +521,22 @@ def browse(
     return [_summary(db, listing, courses.get(listing.id)) for listing in listings]
 
 
-def detail(db: Session, user_id: uuid.UUID, listing_id: uuid.UUID) -> ListingDetail:
+def detail(
+    db: Session,
+    user_id: uuid.UUID,
+    listing_id: uuid.UUID,
+    gateway: payments.PaymentGateway | None = None,
+) -> ListingDetail:
     """The presentation and size of a listing: chapter titles and question counts, no content."""
     listing = _visible_listing(db, user_id, listing_id)
     acquisition = _acquisition(db, user_id, listing.id)
+    seller = db.get(User, listing.author_id)
+    updates = db.scalars(
+        select(MarketplaceUpdate)
+        .where(MarketplaceUpdate.listing_id == listing.id)
+        .order_by(MarketplaceUpdate.created_at.desc())
+        .limit(10)
+    ).all()
     return ListingDetail(
         **_summary(db, listing, acquisition.course_id if acquisition else None).model_dump(),
         chapters=[
@@ -345,9 +546,84 @@ def detail(db: Session, user_id: uuid.UUID, listing_id: uuid.UUID) -> ListingDet
             )
             for chapter in listing.snapshot.get("chapters", [])
         ],
+        preview=[
+            PreviewQuestion(
+                question=(item["questions"][0]["text"] if item["questions"] else item["title"]),
+                answer=item["expected_knowledge"],
+                priority=int(item.get("priority") or 2),
+            )
+            for item in _first_chapter_items(listing.snapshot)[:PREVIEW_MAX]
+        ],
+        preview_chapter=_first_chapter_title(listing.snapshot),
+        priorities=_priority_counts(listing.snapshot),
+        stats=_stats(db, listing),
+        related=_related(db, listing),
         is_mine=listing.author_id == user_id,
         has_access=acquisition is not None,
+        can_buy=(
+            listing.price_cents > 0
+            and listing.status == PUBLISHED
+            and gateway is not None
+            and seller is not None
+            and seller.payout_ready
+        ),
+        updates=[
+            UpdateRead(id=u.id, version=u.version, note=u.note, created_at=u.created_at)
+            for u in updates
+        ],
     )
+
+
+MIN_STUDENTS_FOR_SHARE = 5
+SECONDS_PER_ANSWER = 45
+RELATED_MAX = 4
+
+
+def _stats(db: Session, listing: MarketplaceListing) -> ListingStats:
+    items = _snapshot_items(listing.snapshot)
+    choice = sum(1 for i in items if i.get("choices"))
+    drawing = sum(1 for i in items if i.get("drawing_type"))
+    students = listing.acquisition_count
+    share = None
+    if students >= MIN_STUDENTS_FOR_SHARE:
+        started = db.scalar(
+            select(func.count(func.distinct(Answer.user_id))).where(
+                Answer.course_id.in_(
+                    select(MarketplaceAcquisition.course_id).where(
+                        MarketplaceAcquisition.listing_id == listing.id,
+                        MarketplaceAcquisition.course_id.is_not(None),
+                    )
+                )
+            )
+        )
+        share = min(100, round(100 * (started or 0) / students))
+    seconds = len(items) * progress.GOOD_ANSWERS_NEEDED * SECONDS_PER_ANSWER
+    return ListingStats(
+        open_questions=len(items) - choice - drawing,
+        choice_questions=choice,
+        drawing_questions=drawing,
+        picture_questions=sum(1 for i in items if i.get("question_image_type")),
+        with_hint=sum(1 for i in items if i.get("hint")),
+        study_minutes=round(seconds / 60),
+        students=students,
+        started_percent=share,
+    )
+
+
+def _related(db: Session, listing: MarketplaceListing) -> list[ListingSummary]:
+    """Same subject first, then same study level; the most used first."""
+    same_subject = MarketplaceListing.category == listing.category
+    rows = db.scalars(
+        select(MarketplaceListing)
+        .where(
+            MarketplaceListing.status == PUBLISHED,
+            MarketplaceListing.id != listing.id,
+            or_(same_subject, MarketplaceListing.study_level == listing.study_level),
+        )
+        .order_by(same_subject.desc(), MarketplaceListing.acquisition_count.desc())
+        .limit(RELATED_MAX)
+    ).all()
+    return [_summary(db, row, None) for row in rows]
 
 
 def _visible_listing(db: Session, user_id: uuid.UUID, listing_id: uuid.UUID) -> MarketplaceListing:
@@ -395,8 +671,9 @@ def _courses_with_access(
 def acquire(
     db: Session, storage: DocumentStorage, user_id: uuid.UUID, listing_id: uuid.UUID
 ) -> uuid.UUID:
-    """Adds the course to the user's courses, giving them access for good (free listings only,
-    for now). With access already given, adds it back if they removed it."""
+    """Adds the course to the user's courses, giving them access for good. A paid listing
+    must be bought first (services/payments.py): this only gives free access, or adds back a
+    course whose access was already given."""
     listing = _visible_listing(db, user_id, listing_id)
     if listing.author_id == user_id:
         raise ConflictError("This is your own course.", details={"reason": "own_listing"})
@@ -411,13 +688,31 @@ def acquire(
             raise NotFoundError("Listing not found")
         if listing.price_cents > 0:
             raise ConflictError(
-                "Paid courses aren't available yet.", details={"reason": "payments_unavailable"}
+                "This course must be bought first.", details={"reason": "payment_required"}
             )
+    course_id = grant(db, storage, user_id, listing, price_cents=0)
+    db.commit()
+    return course_id
+
+
+def grant(
+    db: Session,
+    storage: DocumentStorage,
+    user_id: uuid.UUID,
+    listing: MarketplaceListing,
+    *,
+    price_cents: int,
+) -> uuid.UUID:
+    """Gives access (once) and puts the course in the user's courses. The caller commits."""
+    acquisition = _acquisition(db, user_id, listing.id)
+    if acquisition is not None and acquisition.course_id is not None:
+        return acquisition.course_id
+    if acquisition is None:
         acquisition = MarketplaceAcquisition(
             listing_id=listing.id,
             user_id=user_id,
             version=listing.version,
-            price_cents=listing.price_cents,
+            price_cents=price_cents,
         )
         db.add(acquisition)
         listing.acquisition_count += 1
@@ -434,8 +729,132 @@ def acquire(
     db.flush()
     _sync(db, storage, course, listing)
     acquisition.course_id = course.id
-    db.commit()
+    db.flush()
     return course.id
+
+
+# An author may give each of their published courses to this many people (owner decision,
+# 2026-11-29): enough for friends or a tutor's students, not a way around selling it.
+GIFTS_PER_COURSE = 3
+
+
+def _gift_listing(
+    db: Session, user_id: uuid.UUID, course_id: uuid.UUID
+) -> MarketplaceListing | None:
+    course = get_owned_course(db, user_id, course_id)
+    if course.marketplace_listing_id is not None:
+        raise ConflictError(
+            "Only the author can give a course.", details={"reason": "not_the_author"}
+        )
+    return db.scalar(
+        select(MarketplaceListing).where(MarketplaceListing.source_course_id == course.id)
+    )
+
+
+def gifts(db: Session, user_id: uuid.UUID, course_id: uuid.UUID) -> Gifts:
+    listing = _gift_listing(db, user_id, course_id)
+    if listing is None:
+        return Gifts(items=[], limit=GIFTS_PER_COURSE, can_give=False)
+    rows = db.execute(
+        select(MarketplaceAcquisition, User)
+        .join(User, User.id == MarketplaceAcquisition.user_id)
+        .where(
+            MarketplaceAcquisition.listing_id == listing.id,
+            MarketplaceAcquisition.gifted_by_id == user_id,
+        )
+        .order_by(MarketplaceAcquisition.acquired_at)
+    ).all()
+    return Gifts(
+        items=[
+            GiftRead(name=friend.display_name or friend.username or "?", given_at=row.acquired_at)
+            for row, friend in rows
+        ],
+        limit=GIFTS_PER_COURSE,
+        can_give=listing.status == PUBLISHED,
+    )
+
+
+def give(
+    db: Session, storage: DocumentStorage, user_id: uuid.UUID, course_id: uuid.UUID, to: str
+) -> Gifts:
+    """The author gives one of their published courses to someone (by username or email): it
+    lands in that person's courses, kept in sync like any marketplace course, and they're told.
+    Never shows whether an address has an account (404 the same either way)."""
+    listing = _gift_listing(db, user_id, course_id)
+    if listing is None or listing.status != PUBLISHED:
+        raise ConflictError(
+            "Publish the course on the marketplace first (it can be free).",
+            details={"reason": "not_published"},
+        )
+    handle = to.strip()
+    friend = db.scalar(
+        select(User).where(
+            User.is_active.is_(True),
+            or_(
+                func.lower(User.email) == handle.lower(),
+                func.lower(User.username) == handle.lstrip("@").lower(),
+            ),
+        )
+    )
+    if friend is None:
+        raise NotFoundError("No one with this username or email.", details={"reason": "no_user"})
+    if friend.id == user_id:
+        raise ConflictError("This is your own course.", details={"reason": "own_listing"})
+    given = db.scalar(
+        select(func.count())
+        .select_from(MarketplaceAcquisition)
+        .where(
+            MarketplaceAcquisition.listing_id == listing.id,
+            MarketplaceAcquisition.gifted_by_id == user_id,
+        )
+    )
+    if (given or 0) >= GIFTS_PER_COURSE:
+        raise ConflictError(
+            f"You can give this course to {GIFTS_PER_COURSE} people at most.",
+            details={"reason": "gift_limit"},
+        )
+    if _acquisition(db, friend.id, listing.id) is not None:
+        raise ConflictError(
+            "They already have this course.", details={"reason": "already_acquired"}
+        )
+    grant(db, storage, friend.id, listing, price_cents=0)
+    acquisition = _acquisition(db, friend.id, listing.id)
+    if acquisition is None:  # grant() has just added it
+        raise NotFoundError("Listing not found")
+    acquisition.gifted_by_id = user_id
+    notifications.notify(
+        db,
+        friend.id,
+        "course_gifted",
+        actor_id=user_id,
+        data={"listing_id": str(listing.id), "title": listing.title},
+        link=f"/courses/{acquisition.course_id}",
+    )
+    db.commit()
+    return gifts(db, user_id, course_id)
+
+
+def revoke(db: Session, user_id: uuid.UUID, listing: MarketplaceListing) -> list[str]:
+    """Takes access back after a refund: the course leaves the buyer's courses with their study
+    of it, and their review goes. Returns the storage keys to delete. The caller commits."""
+    acquisition = _acquisition(db, user_id, listing.id)
+    if acquisition is None:
+        return []
+    keys: list[str] = []
+    course = db.get(Course, acquisition.course_id) if acquisition.course_id else None
+    if course is not None:
+        keys = drawings.course_drawing_keys(db, course.id)
+        with syncing(db):
+            db.delete(course)
+            db.flush()
+    review = _review_of(db, user_id, listing.id)
+    if review is not None:
+        listing.rating_count -= 1
+        listing.rating_sum -= review.rating
+        db.delete(review)
+    db.delete(acquisition)
+    listing.acquisition_count = max(0, listing.acquisition_count - 1)
+    return keys
 
 
 def courses_with_access(db: Session, listing_id: uuid.UUID) -> list[uuid.UUID]:
@@ -529,6 +948,8 @@ def _sync(
             for row in leftovers.values():
                 if isinstance(row, LearningItem) and row.reference_drawing_type:
                     storage.delete(drawings.reference_key(row))
+                if isinstance(row, LearningItem) and row.question_image_type:
+                    storage.delete(drawings.question_image_key(row))
                 db.delete(row)
             db.flush()
 
@@ -554,6 +975,7 @@ def _sync_item(
         item.objective = data["objective"]
         item.expected_knowledge = data["expected_knowledge"]
         item.essential_points = list(data["essential_points"])
+        item.hint = data.get("hint")
         item.role = LearningItemRole(data["role"])
         item.difficulty = data["difficulty"]
         item.order = order
@@ -562,6 +984,16 @@ def _sync_item(
             item.priority = data["priority"]
         item.origin_priority = data["priority"]
         _sync_questions(item, data["questions"])
+    choices.apply(item, data.get("choices"))
+    if data.get("question_image_type"):
+        storage.save(
+            drawings.question_image_key(item),
+            storage.load(_listing_drawing_key(listing.id, listing.version, f"q-{data['key']}")),
+        )
+        item.question_image_type = data["question_image_type"]
+    elif item.question_image_type:
+        storage.delete(drawings.question_image_key(item))
+        item.question_image_type = None
     if data["drawing_type"]:
         storage.save(
             drawings.reference_key(item),
@@ -571,7 +1003,7 @@ def _sync_item(
         item.reference_drawing_type = data["drawing_type"]
     elif item.reference_drawing_type:
         storage.delete(drawings.reference_key(item))
-        item.answer_format = "TEXT"
+        item.answer_format = "CHOICE" if item.choices else "TEXT"
         item.reference_drawing_type = None
 
 
@@ -600,6 +1032,7 @@ def _item_create(data: dict[str, Any]) -> LearningItemCreate:
         objective=data["objective"],
         expected_knowledge=data["expected_knowledge"],
         essential_points=data["essential_points"],
+        hint=data.get("hint"),
         role=LearningItemRole(data["role"]),
         difficulty=data["difficulty"],
         priority=data["priority"],
@@ -615,9 +1048,16 @@ def _item_create(data: dict[str, Any]) -> LearningItemCreate:
 # --- Shapes ---
 
 
+# Courses published by the platform's administrator carry the platform's name (owner decision,
+# 2026-12-03).
+PLATFORM_AUTHOR = "Learnable"
+
+
 def _author(db: Session, listing: MarketplaceListing) -> str:
     user = db.get(User, listing.author_id)
-    return (user.display_name if user and user.display_name else None) or "A LEARNABLE user"
+    if user is not None and user.is_admin:
+        return PLATFORM_AUTHOR
+    return (user.display_name if user and user.display_name else None) or "A Recallable user"
 
 
 def _summary(
@@ -630,7 +1070,9 @@ def _summary(
         description=listing.description,
         outcomes=list(listing.outcomes),
         audience=listing.audience,
+        author_about=listing.author_about,
         level=Level(listing.level),
+        study_level=StudyLevel(listing.study_level),
         category=Category(listing.category),
         language=listing.language,
         tags=list(listing.tags),
@@ -641,6 +1083,8 @@ def _summary(
         chapter_count=listing.chapter_count,
         item_count=listing.item_count,
         acquisition_count=listing.acquisition_count,
+        rating_count=listing.rating_count,
+        rating_average=_average(listing),
         published_at=listing.published_at,
         updated_at=listing.updated_at,
         status=listing.status,
@@ -650,5 +1094,170 @@ def _summary(
 
 def _mine(db: Session, listing: MarketplaceListing) -> MyListing:
     return MyListing(
-        **_summary(db, listing, None).model_dump(), source_course_id=listing.source_course_id
+        **_summary(db, listing, None).model_dump(),
+        source_course_id=listing.source_course_id,
+        preview_count=listing.preview_count,
     )
+
+
+# --- ListingReviews: stars and a comment from people who have the course ---
+
+REVIEW_LIMIT = 100
+
+
+def _average(listing: MarketplaceListing) -> float | None:
+    if listing.rating_count <= 0:
+        return None
+    return round(listing.rating_sum / listing.rating_count, 1)
+
+
+def _review_of(db: Session, user_id: uuid.UUID, listing_id: uuid.UUID) -> MarketplaceReview | None:
+    return db.scalar(
+        select(MarketplaceReview).where(
+            MarketplaceReview.listing_id == listing_id, MarketplaceReview.user_id == user_id
+        )
+    )
+
+
+def _review_read(
+    review: MarketplaceReview, name: str | None, viewer_id: uuid.UUID
+) -> ListingReview:
+    return ListingReview(
+        id=review.id,
+        author=name or "A Recallable user",
+        rating=review.rating,
+        comment=review.comment,
+        created_at=review.created_at,
+        updated_at=review.updated_at,
+        is_mine=review.user_id == viewer_id,
+        reply=review.reply,
+        replied_at=review.replied_at,
+    )
+
+
+def reviews(db: Session, user_id: uuid.UUID, listing_id: uuid.UUID) -> ListingReviews:
+    listing = _visible_listing(db, user_id, listing_id)
+    rows = db.execute(
+        select(MarketplaceReview, User.display_name)
+        .join(User, User.id == MarketplaceReview.user_id)
+        .where(MarketplaceReview.listing_id == listing.id)
+        .order_by(MarketplaceReview.updated_at.desc())
+        .limit(REVIEW_LIMIT)
+    ).all()
+    counts = dict(
+        db.execute(
+            select(MarketplaceReview.rating, func.count())
+            .where(MarketplaceReview.listing_id == listing.id)
+            .group_by(MarketplaceReview.rating)
+        )
+        .tuples()
+        .all()
+    )
+    items = [_review_read(review, name, user_id) for review, name in rows]
+    mine = _review_of(db, user_id, listing.id)
+    me = db.get(User, user_id)
+    return ListingReviews(
+        count=listing.rating_count,
+        average=_average(listing),
+        distribution=[int(counts.get(stars, 0)) for stars in range(1, 6)],
+        mine=_review_read(mine, me.display_name if me else None, user_id) if mine else None,
+        can_review=(
+            listing.author_id != user_id and _acquisition(db, user_id, listing.id) is not None
+        ),
+        items=items,
+    )
+
+
+def write_review(
+    db: Session, user_id: uuid.UUID, listing_id: uuid.UUID, payload: ReviewWrite
+) -> ListingReviews:
+    """Writes or edits the viewer's review. Only someone who has the course can review it."""
+    listing = _visible_listing(db, user_id, listing_id)
+    if listing.author_id == user_id:
+        raise ConflictError("You can't review your own course.", details={"reason": "own_listing"})
+    if _acquisition(db, user_id, listing.id) is None:
+        raise ConflictError(
+            "Only people who have this course can review it.", details={"reason": "no_access"}
+        )
+    review = _review_of(db, user_id, listing.id)
+    if review is None:
+        review = MarketplaceReview(
+            listing_id=listing.id,
+            user_id=user_id,
+            rating=payload.rating,
+            comment=payload.comment,
+            version=listing.version,
+        )
+        db.add(review)
+        listing.rating_count += 1
+        listing.rating_sum += payload.rating
+        notifications.notify(
+            db,
+            listing.author_id,
+            "course_review",
+            actor_id=user_id,
+            data={"listing_id": str(listing.id), "title": listing.title, "rating": payload.rating},
+            link=f"/marketplace/{listing.id}",
+        )
+    else:
+        listing.rating_sum += payload.rating - review.rating
+        review.rating = payload.rating
+        review.comment = payload.comment
+        review.version = listing.version
+        review.updated_at = utc_now()
+    db.commit()
+    return reviews(db, user_id, listing_id)
+
+
+def delete_review(db: Session, user_id: uuid.UUID, listing_id: uuid.UUID) -> None:
+    review = _review_of(db, user_id, listing_id)
+    if review is not None:
+        _remove_review(db, review)
+        db.commit()
+
+
+def _remove_review(db: Session, review: MarketplaceReview) -> None:
+    listing = db.get(MarketplaceListing, review.listing_id)
+    if listing is not None:
+        listing.rating_count = max(0, listing.rating_count - 1)
+        listing.rating_sum = max(0, listing.rating_sum - review.rating)
+    db.delete(review)
+
+
+def reply_to_review(db: Session, user_id: uuid.UUID, review_id: uuid.UUID, reply: str) -> None:
+    """The course's author answers a review (an empty text removes the answer)."""
+    review = db.get(MarketplaceReview, review_id)
+    listing = db.get(MarketplaceListing, review.listing_id) if review else None
+    if review is None or listing is None or listing.author_id != user_id:
+        raise NotFoundError("Review not found")
+    first = not review.reply and bool(reply)
+    review.reply = reply
+    review.replied_at = utc_now() if reply else None
+    if first:
+        notifications.notify(
+            db,
+            review.user_id,
+            "review_reply",
+            actor_id=user_id,
+            data={"listing_id": str(listing.id), "title": listing.title},
+            link=f"/marketplace/{listing.id}",
+        )
+    db.commit()
+
+
+def moderate_review(db: Session, review_id: uuid.UUID) -> None:
+    """An administrator removes a review (abuse, spam)."""
+    review = db.get(MarketplaceReview, review_id)
+    if review is None:
+        raise NotFoundError("Review not found")
+    _remove_review(db, review)
+    db.commit()
+
+
+def delete_reviews_of(db: Session, user_id: uuid.UUID) -> None:
+    """Before an account is deleted: its reviews leave the listings' averages too."""
+    for review in db.scalars(
+        select(MarketplaceReview).where(MarketplaceReview.user_id == user_id)
+    ).all():
+        _remove_review(db, review)
+    db.execute(delete(MarketplaceReview).where(MarketplaceReview.user_id == user_id))
