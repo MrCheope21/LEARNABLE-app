@@ -14,11 +14,11 @@ export const MARKETPLACE_ANCHOR = "#marketplace-page";
 type Info = Schemas["ListingInfo"];
 type MyListing = Schemas["MyListing"];
 
-const EMPTY: Info = { title: "", subtitle: "", description: "", outcomes: [], audience: "", level: "all", study_level: "general", category: "other", tags: [], price_cents: 0, preview_count: 0 };
+const EMPTY: Info = { title: "", subtitle: "", description: "", outcomes: [], audience: "", author_about: "", level: "all", study_level: "general", category: "other", tags: [], price_cents: 0, preview_count: 0 };
 
 function infoOf(listing: MyListing): Info {
-  const { title, subtitle, description, outcomes, audience, level, study_level, category, tags, price_cents, preview_count } = listing;
-  return { title, subtitle, description, outcomes, audience, level, study_level, category, tags, price_cents, preview_count };
+  const { title, subtitle, description, outcomes, audience, author_about, level, study_level, category, tags, price_cents, preview_count } = listing;
+  return { title, subtitle, description, outcomes, audience, author_about, level, study_level, category, tags, price_cents, preview_count };
 }
 
 /**
@@ -195,6 +195,10 @@ function SalesPage({ courseId, courseTitle, listing }: { courseId: string; cours
           <label>
             {t("mkt.audience")}
             <textarea rows={2} value={info.audience} maxLength={1000} onChange={(e) => set({ audience: e.target.value })} />
+          </label>
+          <label>
+            {t("sales.aboutAuthor")} <span className="hint">{t("sales.aboutAuthorHint")}</span>
+            <textarea rows={3} value={info.author_about ?? ""} maxLength={2000} onChange={(e) => set({ author_about: e.target.value })} />
           </label>
           <label>
             {t("sales.tags")} <span className="hint">{t("sales.tagsHint")}</span>

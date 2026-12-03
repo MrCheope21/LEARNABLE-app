@@ -466,3 +466,23 @@ summary.know-row .know-name::before { content: "▸"; display: inline-block; wid
 .priority-bar span { flex-basis: 0; min-width: 6px; }
 .priority-counts { display: flex; flex-wrap: wrap; gap: 0.4rem 1.1rem; }
 .preview-list summary .pill.priority { margin-left: 0.5rem; vertical-align: middle; font-size: 0.75rem; }
+
+/* A course's presentation page: header with cover, then the author's words beside the course sheet. */
+.listing-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1.1rem; align-content: start; }
+.listing-hero > * { grid-column: 2; }
+.listing-hero > .listing-hero-cover { grid-column: 1; grid-row: 1 / span 4; width: 104px; height: 104px; border-radius: 14px; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(145deg, var(--primary), color-mix(in srgb, var(--primary) 55%, #000)); }
+.listing-columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.course-sheet { margin: 0; display: grid; gap: 0.45rem; }
+.course-sheet > div { display: flex; justify-content: space-between; gap: 1rem; }
+.course-sheet dt { color: var(--muted); }
+.course-sheet dd { margin: 0; text-align: end; font-weight: 600; }
+.related-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.7rem; }
+.related-list a { display: flex; gap: 0.7rem; align-items: center; text-decoration: none; color: inherit; }
+.related-list a > span:last-child { display: grid; }
+.related-cover { flex: 0 0 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--primary); }
+@media (max-width: 800px) {
+  .listing-columns { grid-template-columns: minmax(0, 1fr); }
+  .listing-side { order: -1; }
+  .listing-hero > .listing-hero-cover { width: 64px; height: 64px; grid-row: 1 / span 2; }
+  .listing-hero > h1 ~ * { grid-column: 1 / -1; }
+}

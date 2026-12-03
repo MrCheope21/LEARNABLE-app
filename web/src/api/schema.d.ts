@@ -4407,6 +4407,11 @@ export interface components {
             audience: string;
             /** Author */
             author: string;
+            /**
+             * Author About
+             * @default
+             */
+            author_about: string;
             /** Can Buy */
             can_buy: boolean;
             category: components["schemas"]["Category"];
@@ -4456,6 +4461,12 @@ export interface components {
             rating_average: number | null;
             /** Rating Count */
             rating_count: number;
+            /**
+             * Related
+             * @default []
+             */
+            related: components["schemas"]["ListingSummary"][];
+            stats?: components["schemas"]["ListingStats"] | null;
             /** Status */
             status: string;
             /** @default general */
@@ -4484,6 +4495,11 @@ export interface components {
              * @default
              */
             audience: string;
+            /**
+             * Author About
+             * @default
+             */
+            author_about: string;
             category: components["schemas"]["Category"];
             /** Description */
             description: string;
@@ -4520,6 +4536,11 @@ export interface components {
              * @default
              */
             audience: string;
+            /**
+             * Author About
+             * @default
+             */
+            author_about: string;
             category: components["schemas"]["Category"];
             /** Description */
             description: string;
@@ -4602,6 +4623,28 @@ export interface components {
          * @enum {string}
          */
         ListingSort: "popular" | "newest" | "largest" | "best_rated";
+        /**
+         * ListingStats
+         * @description Counted from the published content; the students' figures are totals only.
+         */
+        ListingStats: {
+            /** Choice Questions */
+            choice_questions: number;
+            /** Drawing Questions */
+            drawing_questions: number;
+            /** Open Questions */
+            open_questions: number;
+            /** Picture Questions */
+            picture_questions: number;
+            /** Started Percent */
+            started_percent?: number | null;
+            /** Students */
+            students: number;
+            /** Study Minutes */
+            study_minutes: number;
+            /** With Hint */
+            with_hint: number;
+        };
         /** ListingSummary */
         ListingSummary: {
             /** Acquisition Count */
@@ -4610,6 +4653,11 @@ export interface components {
             audience: string;
             /** Author */
             author: string;
+            /**
+             * Author About
+             * @default
+             */
+            author_about: string;
             category: components["schemas"]["Category"];
             /** Chapter Count */
             chapter_count: number;
@@ -4733,6 +4781,11 @@ export interface components {
             audience: string;
             /** Author */
             author: string;
+            /**
+             * Author About
+             * @default
+             */
+            author_about: string;
             category: components["schemas"]["Category"];
             /** Chapter Count */
             chapter_count: number;

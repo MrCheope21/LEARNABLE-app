@@ -31,6 +31,7 @@ from app.models.marketplace import (
     MarketplaceReview,
     MarketplaceUpdate,
 )
+from app.models.review import Answer
 from app.models.user import User
 from app.schemas.learning import LearningItemCreate, QuestionCreate
 from app.schemas.marketplace import (
@@ -49,6 +50,7 @@ from app.schemas.marketplace import (
     ListingReviews,
     ListingSize,
     ListingSort,
+    ListingStats,
     ListingSummary,
     MyListing,
     PreviewQuestion,
@@ -62,6 +64,7 @@ from app.services.courses.service import get_owned_course
 from app.services.learning import choices
 from app.services.learning.service import new_item
 from app.services.managed_courses import ensure_editable, syncing
+from app.services.review import progress
 from app.storage.documents import DocumentStorage
 
 MAX_ITEMS = 5000
@@ -190,6 +193,7 @@ def _set_info(listing: MarketplaceListing, info: ListingInfo) -> None:
     listing.audience = info.audience
     listing.level = info.level.value
     listing.study_level = info.study_level.value
+    listing.author_about = info.author_about
     listing.category = info.category.value
     listing.tags = list(dict.fromkeys(t.strip() for t in info.tags if t.strip()))
     listing.price_cents = info.price_cents
@@ -552,6 +556,8 @@ def detail(
         ],
         preview_chapter=_first_chapter_title(listing.snapshot),
         priorities=_priority_counts(listing.snapshot),
+        stats=_stats(db, listing),
+        related=_related(db, listing),
         is_mine=listing.author_id == user_id,
         has_access=acquisition is not None,
         can_buy=(
@@ -566,6 +572,58 @@ def detail(
             for u in updates
         ],
     )
+
+
+MIN_STUDENTS_FOR_SHARE = 5
+SECONDS_PER_ANSWER = 45
+RELATED_MAX = 4
+
+
+def _stats(db: Session, listing: MarketplaceListing) -> ListingStats:
+    items = _snapshot_items(listing.snapshot)
+    choice = sum(1 for i in items if i.get("choices"))
+    drawing = sum(1 for i in items if i.get("drawing_type"))
+    students = listing.acquisition_count
+    share = None
+    if students >= MIN_STUDENTS_FOR_SHARE:
+        started = db.scalar(
+            select(func.count(func.distinct(Answer.user_id))).where(
+                Answer.course_id.in_(
+                    select(MarketplaceAcquisition.course_id).where(
+                        MarketplaceAcquisition.listing_id == listing.id,
+                        MarketplaceAcquisition.course_id.is_not(None),
+                    )
+                )
+            )
+        )
+        share = min(100, round(100 * (started or 0) / students))
+    seconds = len(items) * progress.GOOD_ANSWERS_NEEDED * SECONDS_PER_ANSWER
+    return ListingStats(
+        open_questions=len(items) - choice - drawing,
+        choice_questions=choice,
+        drawing_questions=drawing,
+        picture_questions=sum(1 for i in items if i.get("question_image_type")),
+        with_hint=sum(1 for i in items if i.get("hint")),
+        study_minutes=round(seconds / 60),
+        students=students,
+        started_percent=share,
+    )
+
+
+def _related(db: Session, listing: MarketplaceListing) -> list[ListingSummary]:
+    """Same subject first, then same study level; the most used first."""
+    same_subject = MarketplaceListing.category == listing.category
+    rows = db.scalars(
+        select(MarketplaceListing)
+        .where(
+            MarketplaceListing.status == PUBLISHED,
+            MarketplaceListing.id != listing.id,
+            or_(same_subject, MarketplaceListing.study_level == listing.study_level),
+        )
+        .order_by(same_subject.desc(), MarketplaceListing.acquisition_count.desc())
+        .limit(RELATED_MAX)
+    ).all()
+    return [_summary(db, row, None) for row in rows]
 
 
 def _visible_listing(db: Session, user_id: uuid.UUID, listing_id: uuid.UUID) -> MarketplaceListing:
@@ -990,8 +1048,15 @@ def _item_create(data: dict[str, Any]) -> LearningItemCreate:
 # --- Shapes ---
 
 
+# Courses published by the platform's administrator carry the platform's name (owner decision,
+# 2026-12-03).
+PLATFORM_AUTHOR = "Learnable"
+
+
 def _author(db: Session, listing: MarketplaceListing) -> str:
     user = db.get(User, listing.author_id)
+    if user is not None and user.is_admin:
+        return PLATFORM_AUTHOR
     return (user.display_name if user and user.display_name else None) or "A Recallable user"
 
 
@@ -1005,6 +1070,7 @@ def _summary(
         description=listing.description,
         outcomes=list(listing.outcomes),
         audience=listing.audience,
+        author_about=listing.author_about,
         level=Level(listing.level),
         study_level=StudyLevel(listing.study_level),
         category=Category(listing.category),

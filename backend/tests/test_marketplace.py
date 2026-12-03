@@ -491,3 +491,29 @@ def test_the_study_level_is_shown_and_filters(client, auth_headers, author):
     assert found("high_school") == []
     bad = client.get(f"{API}/marketplace/listings", params={"study_level": "x"}, headers=visitor)
     assert bad.status_code == 422
+
+
+def test_the_presentation_page_has_stats_the_author_and_related_courses(
+    client, auth_headers, author, db_session
+):
+    """2026-12-03: counted content, "about the author", other courses of the subject; a course
+    published by the administrator is Learnable's."""
+    from sqlalchemy import select
+
+    from app.models.user import User
+
+    body = {**PUBLISH, "author_about": "Insegno diritto commerciale."}
+    listing = publish(client, author, body).json()
+    visitor = auth_headers("visitor@example.com")
+    detail = client.get(f"{API}/marketplace/listings/{listing['id']}", headers=visitor).json()
+    assert detail["author_about"] == "Insegno diritto commerciale."
+    stats = detail["stats"]
+    assert (stats["open_questions"], stats["choice_questions"], stats["students"]) == (2, 0, 0)
+    assert (stats["study_minutes"], stats["started_percent"], stats["with_hint"]) == (4, None, 0)
+    assert detail["related"] == []
+    assert detail["author"] == "Prof. Rossi"
+
+    db_session.scalar(select(User).where(User.email == "author@example.com")).is_admin = True
+    db_session.commit()
+    again = client.get(f"{API}/marketplace/listings/{listing['id']}", headers=visitor).json()
+    assert again["author"] == "Learnable"

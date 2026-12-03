@@ -4632,6 +4632,11 @@
             "title": "Author",
             "type": "string"
           },
+          "author_about": {
+            "default": "",
+            "title": "Author About",
+            "type": "string"
+          },
           "can_buy": {
             "title": "Can Buy",
             "type": "boolean"
@@ -4758,6 +4763,24 @@
             "title": "Rating Count",
             "type": "integer"
           },
+          "related": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ListingSummary"
+            },
+            "title": "Related",
+            "type": "array"
+          },
+          "stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListingStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -4840,6 +4863,12 @@
             "title": "Audience",
             "type": "string"
           },
+          "author_about": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Author About",
+            "type": "string"
+          },
           "category": {
             "$ref": "#/components/schemas/Category"
           },
@@ -4919,6 +4948,12 @@
             "default": "",
             "maxLength": 1000,
             "title": "Audience",
+            "type": "string"
+          },
+          "author_about": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Author About",
             "type": "string"
           },
           "category": {
@@ -5133,6 +5168,61 @@
         "title": "ListingSort",
         "type": "string"
       },
+      "ListingStats": {
+        "description": "Counted from the published content; the students' figures are totals only.",
+        "properties": {
+          "choice_questions": {
+            "title": "Choice Questions",
+            "type": "integer"
+          },
+          "drawing_questions": {
+            "title": "Drawing Questions",
+            "type": "integer"
+          },
+          "open_questions": {
+            "title": "Open Questions",
+            "type": "integer"
+          },
+          "picture_questions": {
+            "title": "Picture Questions",
+            "type": "integer"
+          },
+          "started_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started Percent"
+          },
+          "students": {
+            "title": "Students",
+            "type": "integer"
+          },
+          "study_minutes": {
+            "title": "Study Minutes",
+            "type": "integer"
+          },
+          "with_hint": {
+            "title": "With Hint",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "open_questions",
+          "choice_questions",
+          "drawing_questions",
+          "picture_questions",
+          "with_hint",
+          "study_minutes",
+          "students"
+        ],
+        "title": "ListingStats",
+        "type": "object"
+      },
       "ListingSummary": {
         "properties": {
           "acquisition_count": {
@@ -5145,6 +5235,11 @@
           },
           "author": {
             "title": "Author",
+            "type": "string"
+          },
+          "author_about": {
+            "default": "",
+            "title": "Author About",
             "type": "string"
           },
           "category": {
@@ -5490,6 +5585,11 @@
           },
           "author": {
             "title": "Author",
+            "type": "string"
+          },
+          "author_about": {
+            "default": "",
+            "title": "Author About",
             "type": "string"
           },
           "category": {

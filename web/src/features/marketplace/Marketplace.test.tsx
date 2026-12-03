@@ -18,6 +18,7 @@ const summary: Schemas["ListingSummary"] = {
   audience: "Candidati all'esame da commercialista",
   level: "intermediate",
   study_level: "state_exam",
+  author_about: "",
   category: "law",
   language: "it",
   tags: ["diritto"],
@@ -60,6 +61,7 @@ const detail: Schemas["ListingDetail"] = {
     { title: "L'azienda", questions: 50 },
   ],
   preview: [],
+  related: [],
   priorities: [
     { priority: 1, questions: 40 },
     { priority: 2, questions: 50 },

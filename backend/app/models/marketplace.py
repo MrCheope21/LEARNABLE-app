@@ -54,6 +54,8 @@ class MarketplaceListing(Base):
     study_level: Mapped[str] = mapped_column(
         String(24), default="general", server_default="general"
     )
+    # "About the author", shown on the course's presentation page.
+    author_about: Mapped[str] = mapped_column(String(2000), default="", server_default="")
     # schemas.marketplace.Category.
     category: Mapped[str] = mapped_column(String(32), default="other", server_default="other")
     language: Mapped[str] = mapped_column(String(16))

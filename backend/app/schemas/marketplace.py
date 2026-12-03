@@ -87,6 +87,8 @@ class ListingInfo(InputModel):
     description: Annotated[str, Field(min_length=1, max_length=5000)]
     # "What you'll learn": up to 8 points.
     outcomes: list[Outcome] = Field(default_factory=list, max_length=8)
+    # "About the author": who wrote it and why they can be trusted.
+    author_about: Annotated[str, Field(max_length=2000)] = ""
     # Who it's for, e.g. "Candidates for the chartered accountant exam (first session)".
     audience: Annotated[str, Field(max_length=1000)] = ""
     level: Level = Level.ALL
@@ -251,6 +253,7 @@ class ListingSummary(BaseModel):
     description: str
     outcomes: list[str]
     audience: str
+    author_about: str = ""
     level: Level
     study_level: StudyLevel = StudyLevel.GENERAL
     category: Category
@@ -292,6 +295,21 @@ class PriorityCount(BaseModel):
     questions: int
 
 
+class ListingStats(BaseModel):
+    """Counted from the published content; the students' figures are totals only."""
+
+    open_questions: int
+    choice_questions: int
+    drawing_questions: int
+    picture_questions: int
+    with_hint: int
+    # A rough first study: three good answers a question, 45 seconds each.
+    study_minutes: int
+    students: int
+    # Share of students who answered at least once; None under 5 students.
+    started_percent: int | None = None
+
+
 class ListingDetail(ListingSummary):
     chapters: list[ChapterSize]
     # The free sample: the first chapter's questions with their answers, to read only (at most
@@ -301,6 +319,9 @@ class ListingDetail(ListingSummary):
     # How many of the course's questions the author marked at each priority (1-5, all listed),
     # so a buyer sees what is essential and what is in depth.
     priorities: list[PriorityCount] = []
+    stats: ListingStats | None = None
+    # Other published courses of the same subject or study level.
+    related: list[ListingSummary] = []
     is_mine: bool
     # The viewer got access earlier (the course may since have been removed from their courses).
     has_access: bool

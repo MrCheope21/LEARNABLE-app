@@ -19,7 +19,7 @@ import { Reviews } from "./Reviews";
  */
 export function ListingPage() {
   const { t } = useI18n();
-  const { categoryLabel, levelLabel, studyLevelLabel, languageName, priceLabel, count, priorityLabel } = useLabels();
+  const { categoryLabel, studyLevelLabel, priceLabel, count, priorityLabel } = useLabels();
   const { listingId = "" } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -93,14 +93,16 @@ export function ListingPage() {
         {(data) => (
           <>
             <header className="card listing-hero">
+              <span className="listing-hero-cover" aria-hidden="true">
+                <Icon name={categoryIcon[data.category]} size={40} />
+              </span>
               <span className="listing-category">
-                <Icon name={categoryIcon[data.category]} size={16} /> {categoryLabel[data.category]}
+                {categoryLabel[data.category]} › {studyLevelLabel[data.study_level ?? "general"]}
               </span>
               <h1>{data.title}</h1>
               {data.subtitle && <p className="listing-subtitle">{data.subtitle}</p>}
               <p className="hint">
-                {t("mkt.by", { author: data.author })} · {studyLevelLabel[data.study_level ?? "general"]} · {levelLabel[data.level]} · {languageName(data.language)}
-                {data.published_at && ` · ${t("mkt.updated", { date: dateTime(data.updated_at) })}`}
+                {t("mkt.by", { author: data.author })}
               </p>
               {data.rating_average !== null && data.rating_average !== undefined && (
                 <p className="listing-rating">
@@ -110,27 +112,19 @@ export function ListingPage() {
                   </a>
                 </p>
               )}
-              <dl className="listing-stats">
-                <div>
-                  <dt>{t("concept.questions")}</dt>
-                  <dd>{data.item_count}</dd>
-                </div>
-                <div>
-                  <dt>{t("course.chapters")}</dt>
-                  <dd>{data.chapter_count}</dd>
-                </div>
-                <div>
-                  <dt>{t("mkt.statStudents")}</dt>
-                  <dd>{data.acquisition_count}</dd>
-                </div>
-              </dl>
               <div className="actions">
                 {data.is_mine ? (
                   <span className="pill">{t("mkt.yourCourse")}{data.status !== "PUBLISHED" && ` · ${data.status === "DRAFT" ? t("mkt.draftTag") : t("mkt.notPublishedTag")}`}</span>
                 ) : data.course_id ? (
-                  <Link className="button primary" to={`/courses/${data.course_id}`}>
-                    {t("mkt.open")}
-                  </Link>
+                  <>
+                    <span className="pill">{t("mkt.owned")}</span>
+                    <Link className="button primary" to={`/courses/${data.course_id}`}>
+                      {t("mkt.open")}
+                    </Link>
+                    <Link className="button" to={`/courses/${data.course_id}/questions`}>
+                      {t("mkt.browse")}
+                    </Link>
+                  </>
                 ) : data.has_access || data.price_cents === 0 ? (
                   <button type="button" className="primary" disabled={acquire.isPending} onClick={() => acquire.mutate()}>
                     {data.has_access ? t("mkt.addBack") : t("mkt.add", { price: priceLabel(data) })}
@@ -167,10 +161,19 @@ export function ListingPage() {
               <ErrorBanner error={acquire.error ?? buy.error ?? quote.error} />
             </header>
 
+            <div className="listing-columns">
+            <div className="listing-main">
             <section className="card">
               <h2>{t("mkt.about")}</h2>
               <p className="reading listing-description">{data.description}</p>
             </section>
+
+            {data.author_about && (
+              <section className="card" aria-labelledby="author-title">
+                <h2 id="author-title">{t("mkt.aboutAuthor", { author: data.author })}</h2>
+                <p className="reading">{data.author_about}</p>
+              </section>
+            )}
 
             {data.outcomes.length > 0 && (
               <section className="card">
@@ -212,19 +215,6 @@ export function ListingPage() {
               </section>
             )}
 
-            <section className="card">
-              <h2>{t("course.chapters")}</h2>
-              <ol className="listing-chapters">
-                {data.chapters.map((chapter, i) => (
-                  <li key={i}>
-                    <span>{chapter.title}</span>
-                    <span className="hint">{count("unit.question", chapter.questions)}</span>
-                  </li>
-                ))}
-              </ol>
-              <p className="hint">{t("mkt.hiddenNote")}</p>
-            </section>
-
             {data.updates.length > 0 && (
               <section className="card" aria-labelledby="whats-new">
                 <h2 id="whats-new">{t("updates.title")}</h2>
@@ -243,10 +233,98 @@ export function ListingPage() {
             )}
 
             {data.published_at && <Reviews listingId={listingId} isAuthor={data.is_mine} />}
+            </div>
+
+            <aside className="listing-side">
+              <CourseSheet data={data} />
+              <section className="card">
+                <h2>{t("course.chapters")}</h2>
+                <ol className="listing-chapters">
+                  {data.chapters.map((chapter, i) => (
+                    <li key={i}>
+                      <span>{chapter.title}</span>
+                      <span className="hint">{count("unit.question", chapter.questions)}</span>
+                    </li>
+                  ))}
+                </ol>
+                <p className="hint">{t("mkt.hiddenNote")}</p>
+              </section>
+              {(data.related ?? []).length > 0 && (
+                <section className="card" aria-labelledby="related-title">
+                  <h2 id="related-title">{t("mkt.related")}</h2>
+                  <ul className="related-list">
+                    {(data.related ?? []).map((other) => (
+                      <li key={other.id}>
+                        <Link to={`/marketplace/${other.id}`}>
+                          <span className="related-cover" aria-hidden="true">
+                            <Icon name={categoryIcon[other.category]} size={20} />
+                          </span>
+                          <span>
+                            <strong>{other.title}</strong>
+                            <span className="hint">
+                              {count("unit.question", other.item_count)} · {priceLabel(other)}
+                            </span>
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </aside>
+            </div>
           </>
         )}
       </QueryState>
     </div>
+  );
+}
+
+/** The side card: what the course is made of and who studies it. */
+function CourseSheet({ data }: { data: Schemas["ListingDetail"] }) {
+  const { t } = useI18n();
+  const { levelLabel, studyLevelLabel, languageName } = useLabels();
+  const stats = data.stats;
+  const hours = stats ? Math.floor(stats.study_minutes / 60) : 0;
+  const rows: [string, string | number][] = [
+    [t("concept.questions"), data.item_count],
+    [t("course.chapters"), data.chapter_count],
+    ...(stats
+      ? ([
+          [t("sheet.open"), stats.open_questions],
+          [t("sheet.choice"), stats.choice_questions],
+          [t("sheet.drawing"), stats.drawing_questions],
+          [t("sheet.picture"), stats.picture_questions],
+          [t("sheet.hint"), stats.with_hint],
+        ] as [string, number][]).filter(([, n]) => n > 0)
+      : []),
+    ...(data.priorities?.[0]?.questions ? ([[t("sheet.essential"), data.priorities[0].questions]] as [string, number][]) : []),
+    ...(stats ? ([[t("sheet.time"), hours > 0 ? t("sheet.hours", { h: hours, m: stats.study_minutes % 60 }) : t("sheet.minutes", { m: stats.study_minutes })]] as [string, string][]) : []),
+    [t("mkt.statStudents"), data.acquisition_count],
+    ...(stats && stats.started_percent !== null && stats.started_percent !== undefined ? ([[t("sheet.started"), `${stats.started_percent}%`]] as [string, string][]) : []),
+    [t("mkt.studyLevel"), studyLevelLabel[data.study_level ?? "general"]],
+    [t("mkt.level"), levelLabel[data.level]],
+    [t("sheet.language"), languageName(data.language)],
+    ...(data.published_at
+      ? ([
+          [t("sheet.published"), dateTime(data.published_at)],
+          [t("sheet.updated"), dateTime(data.updated_at)],
+        ] as [string, string][])
+      : []),
+  ];
+  return (
+    <section className="card" aria-labelledby="sheet-title">
+      <h2 id="sheet-title">{t("sheet.title")}</h2>
+      <dl className="course-sheet">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {stats && <p className="hint">{t("sheet.timeNote")}</p>}
+    </section>
   );
 }
 
