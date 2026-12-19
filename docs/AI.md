@@ -337,6 +337,26 @@ ai_call operation=generate_curriculum provider=deepseek model=deepseek-chat late
 Services log their own ids (proposal, course) next to failures. `request_id` and `user_id`
 correlation are not implemented yet.
 
+## Dictation
+
+Answers can be dictated. By default the browser's own speech recognition does it. With
+`DICTATION_PROVIDER=cloudflare` the recording goes through our server to Whisper
+(`@cf/openai/whisper-large-v3-turbo`) on Cloudflare Workers AI, which also works in browsers
+without speech recognition. Claude's API takes no audio.
+
+- `GET /dictation` says whether this account can use it now and for how long one recording may be;
+  otherwise the web app falls back to the browser.
+- `POST /dictation` (multipart `file`, optional `language` and `context`) returns `{text}`. The
+  recording must be 16 kHz mono 16-bit WAV, which the web app makes itself: any browser's format
+  works, and the server measures the real length from the audio instead of trusting the client.
+- `context` is what the student already sees (concept title and question): Whisper uses it to
+  spell the subject's terms. The reference answer is never sent.
+- The recording is held in memory for the call only: never stored or logged.
+- Limits, in seconds per UTC day (`ai_usage`, kind `dictation`): `DICTATION_DAILY_MINUTES` per
+  account, and `DICTATION_SHARED_DAILY_MINUTES` for everyone, kept below the free allocation
+  (10,000 neurons, 46.63 per minute: about 214 minutes) so that it never costs anything.
+- The token needs only the "Workers AI" permission.
+
 ## Drawing answers (2026-10)
 
 A Learning Item can be answered by drawing instead of words (`answer_format: DRAWING`), for

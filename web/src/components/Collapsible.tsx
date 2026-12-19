@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useI18n } from "../i18n";
 
 function read(key: string): Set<string> {
   try {
@@ -19,32 +20,30 @@ function write(key: string, ids: Set<string>) {
 
 /**
  * Which sections are collapsed, remembered per browser under `storageKey` (e.g. one key per
- * course). Everything starts expanded.
+ * course). Everything starts expanded. The functions stay the same while the set does (`toggle`
+ * and `setAll` always), so a long list can skip the rows that didn't change.
  */
 export function useCollapsed(storageKey: string) {
-  const [state, setState] = useState(() => ({ key: storageKey, ids: read(storageKey) }));
-  // Switching to another course reads that course's set; no effect needed.
-  const ids = state.key === storageKey ? state.ids : read(storageKey);
-  const save = (next: Set<string>) => {
-    setState({ key: storageKey, ids: next });
-    write(storageKey, next);
-  };
-  return {
-    isCollapsed: (id: string) => ids.has(id),
-    toggle: (id: string) => {
-      const next = new Set(ids);
-      if (!next.delete(id)) next.add(id);
-      save(next);
-    },
-    setAll: (sectionIds: string[], collapsed: boolean) => {
-      const next = new Set(ids);
-      for (const id of sectionIds) {
-        if (collapsed) next.add(id);
-        else next.delete(id);
-      }
-      save(next);
-    },
-  };
+  const [state, setState] = useState(() => ({ key: storageKey, ids: read(storageKey), changed: false }));
+  // Switching to another course reads that course's set.
+  if (state.key !== storageKey) setState({ key: storageKey, ids: read(storageKey), changed: false });
+  useEffect(() => {
+    if (state.changed) write(state.key, state.ids);
+  }, [state]);
+  const { ids } = state;
+  const isCollapsed = useCallback((id: string) => ids.has(id), [ids]);
+  const setAll = useCallback((sectionIds: string[], collapsed: boolean) => setState((s) => ({ ...s, ids: withAll(s.ids, sectionIds, collapsed), changed: true })), []);
+  const toggle = useCallback((id: string) => setState((s) => ({ ...s, ids: withAll(s.ids, [id], !s.ids.has(id)), changed: true })), []);
+  return { isCollapsed, toggle, setAll };
+}
+
+function withAll(ids: Set<string>, sectionIds: string[], collapsed: boolean): Set<string> {
+  const next = new Set(ids);
+  for (const id of sectionIds) {
+    if (collapsed) next.add(id);
+    else next.delete(id);
+  }
+  return next;
 }
 
 /** The chevron that collapses or expands the section with id `controls`. */
@@ -59,13 +58,14 @@ export function CollapseToggle({
   label: string;
   controls: string;
 }) {
+  const { t } = useI18n();
   return (
     <button
       type="button"
       className={expanded ? "collapse-toggle expanded" : "collapse-toggle"}
       aria-expanded={expanded}
       aria-controls={controls}
-      aria-label={`${expanded ? "Collapse" : "Expand"} ${label}`}
+      aria-label={t(expanded ? "common.collapse" : "common.expand", { label })}
       onClick={onToggle}
     >
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">

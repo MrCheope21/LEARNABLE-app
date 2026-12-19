@@ -17,6 +17,8 @@ const summary: Schemas["ListingSummary"] = {
   outcomes: ["Definire l'imprenditore"],
   audience: "Candidati all'esame da commercialista",
   level: "intermediate",
+  study_level: "state_exam",
+  author_about: "",
   category: "law",
   language: "it",
   tags: ["diritto"],
@@ -27,6 +29,8 @@ const summary: Schemas["ListingSummary"] = {
   chapter_count: 2,
   item_count: 120,
   acquisition_count: 7,
+  rating_count: 0,
+  rating_average: null,
   published_at: "2026-10-01T10:00:00Z",
   updated_at: "2026-10-02T10:00:00Z",
   status: "PUBLISHED",
@@ -56,8 +60,19 @@ const detail: Schemas["ListingDetail"] = {
     { title: "L'imprenditore", questions: 70 },
     { title: "L'azienda", questions: 50 },
   ],
+  preview: [],
+  related: [],
+  priorities: [
+    { priority: 1, questions: 40 },
+    { priority: 2, questions: 50 },
+    { priority: 3, questions: 30 },
+    { priority: 4, questions: 0 },
+    { priority: 5, questions: 0 },
+  ],
   is_mine: false,
   has_access: false,
+  can_buy: false,
+  updates: [],
 };
 
 describe("marketplace", () => {
@@ -67,7 +82,7 @@ describe("marketplace", () => {
     renderApp("/marketplace");
 
     expect(await screen.findByText("Diritto commerciale: l'imprenditore")).toBeInTheDocument();
-    expect(screen.getByText(/120 questions · 2 chapters · Intermediate · Italian/)).toBeInTheDocument();
+    expect(screen.getByText(/120 questions · 2 chapters · Professional licensing exam · Intermediate · Italian/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Law/ }));
     await user.selectOptions(screen.getByLabelText("Level"), "intermediate");
     const browsed = () =>
@@ -87,6 +102,7 @@ describe("marketplace", () => {
     const user = userEvent.setup();
     const { requests } = mockApi([
       ["GET", /\/marketplace\/listings\/[^/]+$/, ok(detail)],
+      ["GET", /\/marketplace\/listings\/[^/]+\/reviews$/, ok({ count: 0, average: null, distribution: [0, 0, 0, 0, 0], mine: null, can_review: false, items: [] })],
       ["POST", /\/marketplace\/listings\/[^/]+\/acquire$/, () => ({ status: 201, body: { course_id: COURSE_ID } })],
       ["GET", /\/courses\/[^/]+$/, ok(managedCourse(COURSE_ID))],
       ["GET", /\/courses\/[^/]+\/outline$/, ok([])],
@@ -99,6 +115,7 @@ describe("marketplace", () => {
     expect(screen.getByText("Candidati all'esame da commercialista")).toBeInTheDocument();
     expect(screen.getByText("70 questions")).toBeInTheDocument();
     expect(screen.getByText(/can't be downloaded/)).toBeInTheDocument();
+    expect(await screen.findByText("You can review this course once you have it.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Add to my courses · Free" }));
     await waitFor(() =>

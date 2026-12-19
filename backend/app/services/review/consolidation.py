@@ -1,8 +1,10 @@
 """Consolidation: "I have studied this concept" (docs/SCHEDULING.md §4a).
 
 Reading a Concept isn't studying it until the user says so; activating it isn't either. When
-they say so, its NEW Learning Items are consolidated in batches: each item's question three
-times in a row, feedback after each round. A batch is a stored CONSOLIDATION session, so an
+they say so, its NEW Learning Items are consolidated in batches: each item's question is asked
+until it has been answered well three times (GOOD or EASY, in a row or not), with feedback after
+each answer. Only then is the item learned and its spaced repetition starts. A batch is a
+stored CONSOLIDATION session, so an
 interruption resumes exactly where it stopped, and asking again resumes the unfinished batch
 instead of starting over (rewarded rounds are never replayed).
 """
@@ -20,8 +22,8 @@ from app.models.learning import LearningItem, ReviewState
 from app.models.review import ReviewSession
 from app.schemas.review import ConsolidationPlan
 from app.services.courses.service import get_owned_concept
-from app.services.review import service
 from app.services.review.pool import eligible_items
+from app.services.review.session_state import commit_keeping_loaded, current_item, session_read
 from app.services.rewards.policy import ROUNDS_PER_ITEM
 
 # Items per batch: 5 items x 3 rounds = 15 answers, a sitting of reasonable length.
@@ -33,15 +35,16 @@ def plan(db: Session, user_id: uuid.UUID, concept_id: uuid.UUID) -> Consolidatio
     unfinished = _unfinished(db, user_id, concept)
     waiting = _new_items(db, concept, excluding=unfinished)
     batch = min(len(waiting), BATCH_ITEMS)
-    db.commit()  # _unfinished may have closed sessions whose remaining items are gone
+    commit_keeping_loaded(db)  # _unfinished may have closed sessions whose remaining items are gone
     return ConsolidationPlan(
         concept_id=concept.id,
         concept_active=concept.study_state is StudyState.ACTIVE,
-        unfinished=service.session_read(db, unfinished) if unfinished else None,
+        unfinished=session_read(db, unfinished) if unfinished else None,
         unfinished_items=len(set(unfinished.item_ids)) if unfinished else 0,
         new_items=len(waiting),
         batch_items=batch,
         rounds_per_item=ROUNDS_PER_ITEM,
+        # At least: every answer that isn't good adds one.
         answers_in_batch=batch * ROUNDS_PER_ITEM,
         remaining_after_batch=len(waiting) - batch,
     )
@@ -53,7 +56,7 @@ def start(db: Session, user_id: uuid.UUID, concept_id: uuid.UUID) -> ReviewSessi
     concept = get_owned_concept(db, user_id, concept_id)
     unfinished = _unfinished(db, user_id, concept)
     if unfinished is not None:
-        db.commit()
+        commit_keeping_loaded(db)
         return unfinished
     items = _new_items(db, concept, excluding=None)[:BATCH_ITEMS]
     if not items:
@@ -74,13 +77,13 @@ def start(db: Session, user_id: uuid.UUID, concept_id: uuid.UUID) -> ReviewSessi
         chapter_id=concept.chapter_id,
         topic_id=concept.topic_id,
         concept_ids=[str(concept.id)],
-        # Three consecutive slots per item: its rounds in immediate succession.
+        # Three consecutive slots per item: the first tries in immediate succession. Every answer
+        # that isn't good adds a slot at the end (services/review/grading.py).
         item_ids=[str(item_id) for item_id in items for _ in range(ROUNDS_PER_ITEM)],
         started_at=utc_now(),
     )
     db.add(session)
-    db.commit()
-    db.refresh(session)
+    commit_keeping_loaded(db)
     return session
 
 
@@ -99,7 +102,7 @@ def _unfinished(db: Session, user_id: uuid.UUID, concept: Concept) -> ReviewSess
         if str(concept.id) not in (session.concept_ids or []):
             continue
         # Advances past items that can't be asked anymore, and ends the session if none can.
-        if service.current_item(db, session) is not None:
+        if current_item(db, session) is not None:
             return session
     return None
 

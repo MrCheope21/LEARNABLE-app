@@ -51,7 +51,7 @@ async function apiGet<T>(page: Page, path: string, expected = 200): Promise<T> {
 async function signIn(page: Page, email = EMAIL, password = PASSWORD) {
   await page.goto("/");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
 }
@@ -65,7 +65,7 @@ async function answerCurrent(page: Page): Promise<AnswerResult> {
   return result;
 }
 
-test("consolidation loop: concept → activate → I have studied it → 3 rounds with a hint → XP → dashboard", async ({ page }) => {
+test("consolidation loop: concept → activate → I have studied it → 3 good answers with a hint → XP → dashboard", async ({ page }) => {
   const startedAt = Date.now();
   await signIn(page);
 
@@ -86,42 +86,51 @@ test("consolidation loop: concept → activate → I have studied it → 3 round
   await expect(page.getByText(/answers/).filter({ hasText: "This batch" })).toBeVisible();
   await studied.click();
 
-  // Round 1 of 3, with the potential XP; a hint is confirmed before it is shown.
-  await expect(page.getByText("Round 1 of 3")).toBeVisible();
+  // Good answer 1 of 3, with the potential XP; a hint is confirmed before it is shown.
+  await expect(page.getByText("Good answer 1 of 3")).toBeVisible();
   await expect(page.getByText(/Correct answer: \+10 XP/)).toBeVisible();
   await page.getByRole("button", { name: "Show hint" }).click();
-  await expect(page.getByText("Using a hint halves the XP for this answer.")).toBeVisible();
+  await expect(page.getByText(/Using a hint halves the XP for this answer/)).toBeVisible();
   await page.getByRole("button", { name: "Reveal hint" }).click();
   await expect(page.getByText(/Correct answer: \+5 XP/)).toBeVisible();
-  // The reveal is stored on the server: a reload keeps it.
+  // A reload starts from the dashboard; back in the session, the reveal is still there (it is
+  // stored on the server).
+  const sessionUrl = page.url();
   await page.reload();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goto(sessionUrl);
   await expect(page.getByText(/Correct answer: \+5 XP/)).toBeVisible();
 
   const first = await answerCurrent(page);
   expect(first.consolidation_round).toBe(1);
   expect(first.xp).toMatchObject({ correct: true, xp: 5, hint_used: true, ordinal: 1 });
-  await expect(page.getByText(/Correct · \+5 XP · Hint used/)).toBeVisible();
+  await expect(page.getByText(/Correct · \+5 XP · Help used: the question stays at its level/)).toBeVisible();
   expect(first.schedule).toBeNull(); // rounds seconds apart aren't reviews
 
-  // Rounds 2 and 3 of the same item: 20 and 30 XP.
+  // An answer given with help isn't one of the three good ones: the item still needs all three,
+  // each at level 0, so 10 XP (xp_v2).
   await page.getByRole("button", { name: /Continue/ }).click();
-  await expect(page.getByText("Round 2 of 3")).toBeVisible();
+  await expect(page.getByText("Good answer 1 of 3")).toBeVisible();
+  const unaided = await answerCurrent(page);
+  expect(unaided.xp?.xp).toBe(10);
+  await page.getByRole("button", { name: /Continue/ }).click();
+  await expect(page.getByText("Good answer 2 of 3")).toBeVisible();
   const second = await answerCurrent(page);
-  expect(second.xp?.xp).toBe(20);
+  expect(second.xp?.xp).toBe(10);
   await page.getByRole("button", { name: /Continue/ }).click();
-  await expect(page.getByText("Round 3 of 3")).toBeVisible();
+  await expect(page.getByText("Good answer 3 of 3")).toBeVisible();
   const third = await answerCurrent(page);
-  expect(third.xp?.xp).toBe(30);
+  expect(third.xp).toBeNull(); // three correct answers to this item were already rewarded
   // Only the last round is scheduled: an encoding, level 0 → 1.
   expect(third.schedule?.next_level).toBe(1);
 
-  // Disagree on round 3 → Hard: the schedule is replayed, the XP stays as decided.
+  // Disagree on round 3 → Hard: the schedule is replayed, and no XP is added.
   await page.getByRole("button", { name: "Disagree with the grade?" }).click();
   const overridden = responseTo(page, "POST", new RegExp(`^/api/v1/answers/${third.answer_id}/override$`));
   await page.getByRole("button", { name: /^Hard/ }).click();
   const override = (await (await overridden).json()) as AnswerResult;
   expect(override.final_outcome).toBe("HARD");
-  expect(override.xp?.xp).toBe(30);
+  expect(override.xp).toBeNull();
   await expect(page.getByText("Graded by you")).toBeVisible();
 
   // Finish the batch (other items, if the concept has several).
@@ -136,17 +145,17 @@ test("consolidation loop: concept → activate → I have studied it → 3 round
   await page.getByRole("button", { name: "Done" }).click();
 
   // The logo goes to the dashboard, which reflects the study immediately.
-  await page.getByRole("link", { name: "LEARNABLE home" }).click();
+  await page.getByRole("link", { name: "Recallable home" }).click();
   await expect(page.getByRole("region", { name: "Experience" })).toContainText("XP today");
   const dashboard = await apiGet<Dashboard>(page, "/api/v1/dashboard");
-  expect(dashboard.xp.today).toBeGreaterThanOrEqual(55);
+  expect(dashboard.xp.today).toBeGreaterThanOrEqual(25); // 5 (hint) + 10 + 10
   expect(dashboard.streak.current).toBeGreaterThanOrEqual(1);
   expect(dashboard.goal.done).toBeGreaterThanOrEqual(3);
-  await expect(page.getByLabel(`Total experience: ${dashboard.xp.total} XP`)).toBeVisible();
+  await expect(page.getByLabel(`XP earned today: ${dashboard.xp.today}`)).toBeVisible();
 
   await page.getByRole("link", { name: "Progress" }).click();
-  await expect(page.getByRole("heading", { name: "Curriculum", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Memory", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "By chapter and topic", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Exam", exact: true })).toBeVisible();
 
   // The stored history of round 3: the AI-graded review kept, superseded by the user's grade.
   const history = await apiGet<ReviewRow[]>(page, `/api/v1/learning-items/${third.learning_item_id}/reviews`);
@@ -169,7 +178,7 @@ test("two accounts: private material, private metrics, nothing cached across sig
   await page.goto("/");
   await page.getByRole("button", { name: "Create an account" }).click();
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Start your first course")).toBeVisible();
   await expect(page.getByText(COURSE)).toHaveCount(0);
@@ -224,7 +233,7 @@ test("curriculum loop: new course → chapter → upload → AI proposal → edi
         "# Il pegno\n\nIl pegno e una garanzia reale su beni mobili consegnati al creditore.\n",
     ),
   });
-  await expect(page.getByText("Ready")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Ready", { exact: true })).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole("button", { name: "Analyze new material" }).click();
   const topicTitle = page.getByLabel("Topic title").first();

@@ -17,7 +17,9 @@ export function mockApi(routes: [string, RegExp, Responder][]) {
   const requests: Recorded[] = [];
   const calls = new Map<number, number>();
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request = input instanceof Request ? input : new Request(input, init);
+    // The test environment can't build a Request around a form with files: the form isn't recorded.
+    const sent = init?.body instanceof FormData ? { ...init, body: undefined } : init;
+    const request = input instanceof Request ? input : new Request(input, sent);
     const url = new URL(request.url);
     let body: unknown = undefined;
     const contentType = request.headers.get("content-type") ?? "";

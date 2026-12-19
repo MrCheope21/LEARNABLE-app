@@ -9,17 +9,31 @@ its memory state or history; only where it lives changes.
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, InvalidRequestError, NotFoundError
+from app.db.base import Base
 from app.db.types import utc_now
 from app.models.course import Chapter, Concept, Topic
 from app.models.curriculum import ConceptSource
 from app.models.enums import ItemGenerationStatus
-from app.models.learning import LearningItem, LearningItemSource, QuestionFormulation
-from app.schemas.learning import BulkItemAction, BulkItemResult, QuestionUpdate
+from app.models.learning import (
+    LearningItem,
+    LearningItemSource,
+    QuestionFormulation,
+    ReviewState,
+)
+from app.schemas.learning import (
+    BulkItemAction,
+    BulkItemResult,
+    LearningItemRead,
+    MemoryRead,
+    QuestionRead,
+    QuestionUpdate,
+)
 from app.services.courses.service import get_owned_course
 from app.services.scheduling.store import policy_for, snapshot_of, store
 
@@ -70,28 +84,54 @@ def delete_question(db: Session, user_id: uuid.UUID, question_id: uuid.UUID) -> 
 # --- The Course's items, for the management view ---
 
 
-def list_course_items(db: Session, user_id: uuid.UUID, course_id: uuid.UUID) -> list[LearningItem]:
+def list_course_items(
+    db: Session, user_id: uuid.UUID, course_id: uuid.UUID
+) -> list[dict[str, Any]]:
+    """With their questions and memory state, in course order, as the fields of LearningItemRead.
+    A Course can have a thousand items: plain rows cost half of what mapped objects do."""
     get_owned_course(db, user_id, course_id)
-    return list(
-        db.scalars(
-            select(LearningItem)
-            .join(Concept, Concept.id == LearningItem.concept_id)
-            .join(Topic, Topic.id == LearningItem.topic_id)
-            .join(Chapter, Chapter.id == LearningItem.chapter_id)
-            .where(LearningItem.course_id == course_id)
-            .order_by(
-                Chapter.order,
-                Chapter.created_at,
-                Topic.order,
-                Topic.created_at,
-                Concept.order,
-                Concept.created_at,
-                LearningItem.order,
-                LearningItem.created_at,
-            )
-            .options(selectinload(LearningItem.questions), selectinload(LearningItem.review_state))
+    questions: dict[uuid.UUID, list[dict[str, Any]]] = defaultdict(list)
+    for item_id, *values in db.execute(
+        select(QuestionFormulation.learning_item_id, *_columns(QuestionFormulation, _QUESTION))
+        .where(QuestionFormulation.course_id == course_id)
+        .order_by(QuestionFormulation.created_at)
+    ):
+        questions[item_id].append(dict(zip(_QUESTION, values, strict=True)))
+    rows = db.execute(
+        select(*_columns(LearningItem, _ITEM), *_columns(ReviewState, _MEMORY))
+        .join(ReviewState, ReviewState.learning_item_id == LearningItem.id)
+        .join(Concept, Concept.id == LearningItem.concept_id)
+        .join(Topic, Topic.id == LearningItem.topic_id)
+        .join(Chapter, Chapter.id == LearningItem.chapter_id)
+        .where(LearningItem.course_id == course_id)
+        .order_by(
+            Chapter.order,
+            Chapter.created_at,
+            Topic.order,
+            Topic.created_at,
+            Concept.order,
+            Concept.created_at,
+            LearningItem.order,
+            LearningItem.created_at,
         )
     )
+    items = []
+    for row in rows:
+        item = dict(zip(_ITEM, row[: len(_ITEM)], strict=True))
+        item["review_state"] = dict(zip(_MEMORY, row[len(_ITEM) :], strict=True))
+        item["questions"] = questions[item["id"]]
+        items.append(item)
+    return items
+
+
+# The fields the response shows, read by name from the tables that hold them.
+_QUESTION = list(QuestionRead.model_fields)
+_MEMORY = list(MemoryRead.model_fields)
+_ITEM = [f for f in LearningItemRead.model_fields if f not in ("review_state", "questions")]
+
+
+def _columns(model: type[Base], fields: list[str]) -> list[Any]:
+    return [getattr(model, field) for field in fields]
 
 
 # --- Many items at once ---
@@ -131,7 +171,7 @@ def bulk(
         _set_paused(items, paused=payload.action == "pause")
     elif payload.action == "set_priority":
         if payload.priority is None:
-            raise InvalidRequestError("Choose a priority: 1 Essential, 2 Important or 3 Extra.")
+            raise InvalidRequestError("Choose a priority from 1 (Essential) to 5 (In depth).")
         for item in items:
             item.priority = payload.priority
     elif payload.action == "move":

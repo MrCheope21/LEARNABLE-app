@@ -1,7 +1,11 @@
+import type { MessageKey } from "../i18n/messages/en";
+import { translate } from "../i18n";
 import { describe, expect, it, vi } from "vitest";
 import { failWith, mockApi, ok } from "../test/mockApi";
 import { ApiError, SESSION_EXPIRED_EVENT, tokenStore, userMessage } from "./client";
 import { courses } from "./endpoints";
+
+const english = (key: MessageKey) => translate("en", key);
 
 describe("API client", () => {
   it("sends the backend token, never anything else", async () => {
@@ -20,7 +24,7 @@ describe("API client", () => {
 
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).status).toBe(404);
-    expect(userMessage(error)).toBe("This item no longer exists.");
+    expect(userMessage(error, english)).toBe("This item no longer exists.");
   });
 
   it("signs out on 401", async () => {
@@ -42,6 +46,6 @@ describe("API client", () => {
     const error = await courses.list().catch((e: unknown) => e);
 
     expect((error as ApiError).errorType).toBe("transport");
-    expect(userMessage(error)).toMatch(/Can't reach the server/);
+    expect(userMessage(error, english)).toMatch(/Can't reach the server/);
   });
 });

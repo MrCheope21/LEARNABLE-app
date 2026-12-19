@@ -1,7 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, userMessage, type Schemas } from "../../api/client";
+import { useI18n } from "../../i18n";
 import { study } from "../../api/endpoints";
 import { drafts } from "./drafts";
+import { questionImageKey } from "../../api/queryKeys";
+import { learningItems } from "../../api/endpoints";
 
 export type Card = Schemas["Card"];
 export type AnswerView = Schemas["AnswerResult"];
@@ -22,6 +26,7 @@ export type Phase =
  * memory level, an outcome or a due date.
  */
 export function useStudySession(courseId: string, request: Schemas["SessionCreate"], resumeId: string | null = null) {
+  const { t } = useI18n();
   const [phase, setPhase] = useState<Phase>({ kind: "starting" });
   const [session, setSession] = useState<Schemas["SessionRead"] | null>(null);
   const [draft, setDraftState] = useState("");
@@ -29,6 +34,8 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
   const [dictated, setDictated] = useState(false);
   // A drawing question's answer (a data URL), or null while nothing is drawn.
   const [drawing, setDrawing] = useState<string | null>(null);
+  // A multiple-choice question's picked options (positions in card.choices).
+  const [picked, setPicked] = useState<number[]>([]);
   const draftRef = useRef("");
   const [error, setError] = useState<unknown>(null);
   const [working, setWorking] = useState(false);
@@ -38,6 +45,11 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
   const [results, setResults] = useState<Record<string, AnswerView>>({});
   const sessionRef = useRef<Schemas["SessionRead"] | null>(null);
   const started = useRef(false);
+  // The card after the result on screen, asked for while the student reads the result. Dropped
+  // by anything that may change what comes next (a new grade, a repeat, a pick).
+  const ahead = useRef<Promise<Schemas["SessionCard"]> | null>(null);
+  const loading = useRef(false);
+  const queryClient = useQueryClient();
 
   const record = useCallback((result: AnswerView) => {
     const outcome = result.final_outcome;
@@ -46,13 +58,32 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
     // The session's XP so far comes back with every result.
     sessionRef.current = result.session;
     setSession(result.session);
-  }, []);
+    const { id, position, total } = result.session;
+    // Not after the last question: asking for the next one is what closes the session.
+    if (!outcome || result.needs_self_grade || result.needs_repeat || position >= total) return;
+    const next = study.next(id);
+    ahead.current = next;
+    next.then(
+      ({ card }) => {
+        if (!card?.question_image) return;
+        const itemId = card.learning_item_id;
+        void queryClient.prefetchQuery({ queryKey: questionImageKey(itemId), queryFn: () => learningItems.questionImage(itemId), staleTime: Infinity });
+      },
+      () => {
+        if (ahead.current === next) ahead.current = null; // asked again on "Continue"
+      },
+    );
+  }, [queryClient]);
 
-  const loadNext = useCallback(async () => {
+  /** Shows the session's next card. `given`: the card, when the server has just sent it. */
+  const loadNext = useCallback(async (given?: Schemas["SessionCard"]) => {
     const current = sessionRef.current;
-    if (!current) return;
+    if (!current || loading.current) return; // "Continue" pressed twice
+    loading.current = true;
+    const asked = given ? null : ahead.current;
+    ahead.current = null;
     try {
-      const next = await study.next(current.id);
+      const next = given ?? (await (asked ?? study.next(current.id)));
       sessionRef.current = next.session;
       setSession(next.session);
       const card = next.card;
@@ -72,27 +103,32 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
       draftRef.current = saved;
       setDictated(false);
       setDrawing(null);
+      setPicked([]);
       setPhase(card.introduction ? { kind: "introduction", card } : { kind: "answering", card });
     } catch (e) {
-      setPhase({ kind: "failed", message: userMessage(e) });
+      setPhase({ kind: "failed", message: userMessage(e, t) });
+    } finally {
+      loading.current = false;
     }
-  }, []);
+  }, [t]);
 
   const start = useCallback(async () => {
     setPhase({ kind: "starting" });
+    let first: Schemas["SessionCard"];
     try {
       // A stored session (e.g. an unfinished consolidation batch) is resumed, never recreated.
-      const created = resumeId ? await study.get(resumeId) : await study.start(courseId, request);
-      sessionRef.current = created;
-      setSession(created);
+      // Either way the session arrives together with its card.
+      const created = resumeId ? null : await study.start(courseId, request);
+      first = created ? (created.first ?? (await study.next(created.id))) : await study.next(resumeId!);
+      sessionRef.current = first.session;
     } catch (e) {
       // The only conflict when starting: nothing qualifies right now (docs/API.md empty_pool).
       if (e instanceof ApiError && e.status === 409) setPhase({ kind: "empty" });
-      else setPhase({ kind: "failed", message: userMessage(e) });
+      else setPhase({ kind: "failed", message: userMessage(e, t) });
       return;
     }
-    await loadNext();
-  }, [courseId, request, resumeId, loadNext]);
+    await loadNext(first);
+  }, [courseId, request, resumeId, loadNext, t]);
 
   useEffect(() => {
     if (started.current) return;
@@ -126,7 +162,9 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
   }, [phase]);
 
   const drawn = phase.kind === "answering" && phase.card.answer_format === "DRAWING";
-  const canSubmit = phase.kind === "answering" && (drawn ? drawing !== null : draft.trim().length > 0);
+  const choosing = phase.kind === "answering" && phase.card.answer_format === "CHOICE";
+  const canSubmit =
+    phase.kind === "answering" && (choosing ? picked.length > 0 : drawn ? drawing !== null : draft.trim().length > 0);
 
   const submit = useCallback(async () => {
     const current = sessionRef.current;
@@ -141,6 +179,7 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
         draft.trim(),
         dictated ? "VOICE" : "TEXT",
         card.answer_format === "DRAWING" ? (drawing ?? undefined) : undefined,
+        card.answer_format === "CHOICE" ? picked : undefined,
       );
       // The backend has the answer: the local copy can go.
       drafts.clear(card.question.id);
@@ -148,6 +187,7 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
       draftRef.current = "";
       setDictated(false);
       setDrawing(null);
+      setPicked([]);
       record(result);
       setPhase({ kind: "result", card, result });
     } catch (e) {
@@ -160,13 +200,14 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
       setPhase({ kind: "answering", card });
       setError(e);
     }
-  }, [phase, draft, dictated, drawing, canSubmit, record, loadNext]);
+  }, [phase, draft, dictated, drawing, picked, canSubmit, record, loadNext]);
 
   const withResult = useCallback(
     async (action: (result: AnswerView) => Promise<AnswerView>) => {
       if (phase.kind !== "result") return;
       setWorking(true);
       setError(null);
+      ahead.current = null;
       try {
         const updated = await action(phase.result);
         record(updated);
@@ -185,6 +226,9 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
     (outcome: Schemas["ReviewOutcome"]) => withResult((r) => study.override(r.answer_id, outcome)),
     [withResult],
   );
+
+  /** A mostly green answer, repeated after reviewing the reference: it counts as correct. */
+  const repeat = useCallback((text: string) => withResult((r) => study.repeat(r.answer_id, text)), [withResult]);
 
   /** Asks the evaluator again with the student's objection; no grade changes. */
   const dispute = useCallback(
@@ -209,6 +253,23 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
     }
   }, [phase]);
 
+  /** Records that the concept is looked at before answering: help, like the hint. */
+  const lookAtConcept = useCallback(async () => {
+    const current = sessionRef.current;
+    if (!current || phase.kind !== "answering") return;
+    const card = phase.card;
+    setWorking(true);
+    setError(null);
+    try {
+      const hint = await study.conceptHelp(current.id);
+      setPhase({ kind: "answering", card: { ...card, hint } });
+    } catch (e) {
+      setError(e);
+    } finally {
+      setWorking(false);
+    }
+  }, [phase]);
+
   const retryEvaluation = useCallback(
     () => withResult((r) => study.retryEvaluation(r.answer_id)),
     [withResult],
@@ -219,14 +280,31 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
     if (!current) return;
     setWorking(true);
     try {
-      await study.skip(current.id);
-      await loadNext();
+      await loadNext(await study.skip(current.id));
     } catch (e) {
       setError(e);
     } finally {
       setWorking(false);
     }
   }, [loadNext]);
+
+  /** Makes another question the next one, then shows it. */
+  const pick = useCallback(
+    async (learningItemId: string) => {
+      const current = sessionRef.current;
+      if (!current) return;
+      setWorking(true);
+      setError(null);
+      try {
+        await loadNext(await study.pick(current.id, learningItemId));
+      } catch (e) {
+        setError(e);
+      } finally {
+        setWorking(false);
+      }
+    },
+    [loadNext],
+  );
 
   const end = useCallback(async () => {
     const current = sessionRef.current;
@@ -245,6 +323,8 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
     setDraft,
     appendDictation,
     setDrawing,
+    picked,
+    setPicked,
     canSubmit,
     error,
     clearError: () => setError(null),
@@ -253,13 +333,18 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
     results,
     start,
     loadNext,
+    pick,
     beginRecall,
     submit,
     override,
+    repeat,
     dispute,
     revealHint,
+    lookAtConcept,
     retryEvaluation,
     skip,
     end,
   };
 }
+
+export type Session = ReturnType<typeof useStudySession>;

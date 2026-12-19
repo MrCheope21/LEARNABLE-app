@@ -3,7 +3,7 @@
 import uuid
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 from test_review import FULL, answer, card, concept, item, make_due, memory, start
 
 from app.models.course import Concept
@@ -48,6 +48,32 @@ def test_lists_every_item_of_the_course_in_order(client, course):
     listed = client.get(f"/api/v1/courses/{course_id}/learning-items", headers=headers).json()
     assert [i["title"] for i in listed] == ["Uno", "Due"]
     assert all(i["questions"] for i in listed)
+
+
+def test_listing_the_course_takes_the_same_queries_whatever_its_size(client, course, engine):
+    """A column the response shows but the service doesn't load would cost a query per item."""
+    headers, course_id, topic_a, _ = course
+
+    def count_queries():
+        statements = []
+
+        def before(*_args):
+            statements.append(1)
+
+        event.listen(engine, "before_cursor_execute", before)
+        try:
+            listed = client.get(f"/api/v1/courses/{course_id}/learning-items", headers=headers)
+        finally:
+            event.remove(engine, "before_cursor_execute", before)
+        return len(listed.json()), len(statements)
+
+    parent = concept(client, headers, topic_a, title="Mutuo")
+    item(client, headers, parent["id"], title="Uno")
+    listed, queries = count_queries()
+    assert listed == 1
+    for n in range(4):
+        item(client, headers, parent["id"], title=f"Altro {n}")
+    assert count_queries() == (5, queries)
 
 
 def test_reword_and_delete_one_question(client, course, db_session):

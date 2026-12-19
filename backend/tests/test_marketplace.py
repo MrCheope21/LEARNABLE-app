@@ -111,6 +111,23 @@ def test_publishing_needs_the_rights_confirmation_a_description_and_a_category(c
 
 
 def test_before_access_a_listing_shows_its_sales_page_and_size_only(client, auth_headers, author):
+    headers = author["headers"]
+    later = client.post(
+        f"{API}/courses/{author['course']['id']}/chapters",
+        json={"title": "Il secondo"},
+        headers=headers,
+    ).json()
+    topic = client.post(
+        f"{API}/chapters/{later['id']}/topics", json={"title": "Altro"}, headers=headers
+    ).json()
+    hidden = concept(client, headers, topic["id"], title="Riservato", active=False)
+    item(
+        client,
+        headers,
+        hidden["id"],
+        title="Domanda riservata",
+        expected_knowledge="Risposta riservata del secondo capitolo.",
+    )
     listing = publish(client, author).json()
     visitor = auth_headers("visitor@example.com")
     response = client.get(f"{API}/marketplace/listings/{listing['id']}", headers=visitor)
@@ -121,11 +138,25 @@ def test_before_access_a_listing_shows_its_sales_page_and_size_only(client, auth
         INFO["audience"],
         "intermediate",
     )
-    assert detail["chapters"] == [{"title": "L'imprenditore", "questions": 2}]
-    assert (detail["item_count"], detail["chapter_count"]) == (2, 1)
+    assert detail["chapters"] == [
+        {"title": "L'imprenditore", "questions": 2},
+        {"title": "Il secondo", "questions": 1},
+    ]
+    assert (detail["item_count"], detail["chapter_count"]) == (3, 2)
     assert (detail["has_access"], detail["course_id"], detail["is_mine"]) == (False, None, False)
-    # No question, answer, concept or email anywhere in it.
-    for secret in ("Che cos'e", "Consegna di denaro", "Piccolo imprenditore", "author@example.com"):
+    # The first chapter is the free sample, to read (2026-11-29); nothing after it, no email.
+    assert detail["preview_chapter"] == "L'imprenditore"
+    assert len(detail["preview"]) == 2
+    # Priorities over the whole course: what is essential and what is in depth.
+    assert {p["priority"]: p["questions"] for p in detail["priorities"]} == {
+        1: 2,
+        2: 0,
+        3: 1,
+        4: 0,
+        5: 0,
+    }
+    assert [p["priority"] for p in detail["preview"]] == [1, 3]
+    for secret in ("Domanda riservata", "Risposta riservata", "author@example.com"):
         assert secret not in response.text
 
 
@@ -418,3 +449,71 @@ def test_courses_without_questions_cant_be_published(client, auth_headers):
         f"{API}/courses/{course['id']}/marketplace/publish", json=PUBLISH, headers=headers
     )
     assert refused.status_code == 422
+
+
+def test_offline_is_for_the_author_not_for_a_marketplace_copy(client, author, bought, db_session):
+    """For now offline review is for administrators and a course's own author (2026-11-29)."""
+    from sqlalchemy import select
+
+    from app.models.user import User
+
+    copy = client.get(f"{API}/courses/{bought['course_id']}/offline-pack", headers=bought["buyer"])
+    assert copy.status_code == 403
+    assert copy.json()["details"]["reason"] == "offline_unavailable"
+    own = client.get(
+        f"{API}/courses/{author['course']['id']}/offline-pack", headers=author["headers"]
+    )
+    assert own.status_code == 200
+
+    buyer = db_session.scalar(select(User).where(User.email == "buyer@example.com"))
+    buyer.is_admin = True
+    db_session.commit()
+    as_admin = client.get(
+        f"{API}/courses/{bought['course_id']}/offline-pack", headers=bought["buyer"]
+    )
+    assert as_admin.status_code == 200
+
+
+def test_the_study_level_is_shown_and_filters(client, auth_headers, author):
+    """Middle school to state exams: who the course is for (2026-11-29)."""
+    listing = publish(client, author, {**PUBLISH, "study_level": "state_exam"}).json()
+    visitor = auth_headers("visitor@example.com")
+    detail = client.get(f"{API}/marketplace/listings/{listing['id']}", headers=visitor).json()
+    assert detail["study_level"] == "state_exam"
+
+    def found(level):
+        listed = client.get(
+            f"{API}/marketplace/listings", params={"study_level": level}, headers=visitor
+        ).json()
+        return [x["id"] for x in listed]
+
+    assert found("state_exam") == [listing["id"]]
+    assert found("high_school") == []
+    bad = client.get(f"{API}/marketplace/listings", params={"study_level": "x"}, headers=visitor)
+    assert bad.status_code == 422
+
+
+def test_the_presentation_page_has_stats_the_author_and_related_courses(
+    client, auth_headers, author, db_session
+):
+    """2026-12-03: counted content, "about the author", other courses of the subject; a course
+    published by the administrator is Learnable's."""
+    from sqlalchemy import select
+
+    from app.models.user import User
+
+    body = {**PUBLISH, "author_about": "Insegno diritto commerciale."}
+    listing = publish(client, author, body).json()
+    visitor = auth_headers("visitor@example.com")
+    detail = client.get(f"{API}/marketplace/listings/{listing['id']}", headers=visitor).json()
+    assert detail["author_about"] == "Insegno diritto commerciale."
+    stats = detail["stats"]
+    assert (stats["open_questions"], stats["choice_questions"], stats["students"]) == (2, 0, 0)
+    assert (stats["study_minutes"], stats["started_percent"], stats["with_hint"]) == (4, None, 0)
+    assert detail["related"] == []
+    assert detail["author"] == "Prof. Rossi"
+
+    db_session.scalar(select(User).where(User.email == "author@example.com")).is_admin = True
+    db_session.commit()
+    again = client.get(f"{API}/marketplace/listings/{listing['id']}", headers=visitor).json()
+    assert again["author"] == "Learnable"

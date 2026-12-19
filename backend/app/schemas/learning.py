@@ -13,8 +13,25 @@ EssentialPoints = Annotated[
 ]
 Difficulty = Annotated[int, Field(ge=1, le=5)]
 # 1 Essential, 2 Important, 3 Extra.
-Priority = Annotated[int, Field(ge=1, le=3)]
+# 1 Essential, 2 Important, 3 Useful, 4 Accessory, 5 In depth (models/enums.py).
+Priority = Annotated[int, Field(ge=1, le=5)]
 QuestionText = Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+class Choice(InputModel):
+    """One option of a multiple-choice question."""
+
+    text: Annotated[str, Field(min_length=1, max_length=500)]
+    correct: bool = False
+
+
+# 2-8 options, at least one correct (checked in services/learning/choices.py).
+Choices = Annotated[list[Choice], Field(max_length=8)]
+
+
+class ChoiceRead(BaseModel):
+    text: str
+    correct: bool
 
 
 class QuestionCreate(InputModel):
@@ -61,8 +78,12 @@ class LearningItemRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    # TEXT or DRAWING (answered by drawing, against a reference drawing).
+    # TEXT, DRAWING (answered by drawing, against a reference drawing) or CHOICE (multiple
+    # choice: `choices`, graded without AI).
     answer_format: str
+    choices: list[ChoiceRead] | None = None
+    # A picture shown with the question (GET /learning-items/{id}/question-image).
+    question_image_type: str | None = None
     # In a marketplace course `priority` is the user's own and `origin_priority` the author's.
     priority: int
     origin_priority: int | None
@@ -74,6 +95,7 @@ class LearningItemRead(BaseModel):
     objective: str
     expected_knowledge: str
     essential_points: list[str]
+    hint: str | None = None
     role: LearningItemRole
     in_training: bool
     difficulty: int
@@ -95,11 +117,15 @@ class LearningItemCreate(InputModel):
     objective: Description = ""
     expected_knowledge: ExpectedKnowledge = ""
     essential_points: EssentialPoints = Field(default_factory=list)
+    # A hint for "Show hint", written by the author; it must not give the answer away.
+    hint: Annotated[str, Field(max_length=300)] | None = None
     role: LearningItemRole = LearningItemRole.CORE_TRAINABLE
     difficulty: Difficulty = 3
     # None: from the role (CORE_TRAINABLE → Essential, ...).
     priority: Priority | None = None
     questions: list[QuestionCreate] = Field(default_factory=list, max_length=5)
+    # Makes it a multiple-choice question.
+    choices: Choices | None = None
 
 
 class LearningItemUpdate(PatchModel):
@@ -107,10 +133,14 @@ class LearningItemUpdate(PatchModel):
     objective: Description | None = None
     expected_knowledge: ExpectedKnowledge | None = None
     essential_points: EssentialPoints | None = None
+    # "" removes the author's hint (the automatic cues come back).
+    hint: Annotated[str, Field(max_length=300)] | None = None
     role: LearningItemRole | None = None
     difficulty: Difficulty | None = None
     priority: Priority | None = None
     order: Order | None = None
+    # Multiple-choice options; [] turns it back into a written-answer question.
+    choices: Choices | None = None
 
 
 class QuestionUpdate(PatchModel):

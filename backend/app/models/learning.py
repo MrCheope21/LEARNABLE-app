@@ -63,6 +63,8 @@ class LearningItem(Base):
     # The reference answer, grounded in the sources; what answers are evaluated against.
     expected_knowledge: Mapped[str] = mapped_column(Text, default="")
     essential_points: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Written by the question's author: shown by "Show hint" instead of the automatic cues.
+    hint: Mapped[str | None] = mapped_column(String(300), default=None)
     role: Mapped[LearningItemRole] = mapped_column(_enum(LearningItemRole, "learning_item_role"))
     # Whether it takes part in spaced repetition. Starts from the role (trainable roles: on) and
     # is the user's to change; turning it off keeps sources, questions and history.
@@ -71,13 +73,20 @@ class LearningItem(Base):
     # TEXT: answered in words. DRAWING: answered by drawing, compared with the reference drawing
     # stored under drawings.reference_key(item); its media type is kept here.
     answer_format: Mapped[str] = mapped_column(String(16), default="TEXT", server_default="TEXT")
-    # 1 Essential, 2 Important, 3 Extra: set by the user (enums.default_priority when generated).
+    # 1 Essential, 2 Important, 3 Useful, 4 Accessory, 5 In depth: set by the user
+    # (enums.default_priority when generated).
     priority: Mapped[int] = mapped_column(Integer, default=2, server_default="2")
     # Marketplace courses: the id of the author's item this one mirrors (sync key), and the
     # author's priority. `priority` is then the acquirer's own, starting from the author's.
     origin_key: Mapped[str | None] = mapped_column(String(32), default=None)
     origin_priority: Mapped[int | None] = mapped_column(Integer, default=None)
     reference_drawing_type: Mapped[str | None] = mapped_column(String(32), default=None)
+    # A picture shown with the question (a chart, a diagram, a table to read), stored under
+    # drawings.question_image_key(item); its media type is kept here. Null: none.
+    question_image_type: Mapped[str | None] = mapped_column(String(32), default=None)
+    # Multiple choice (answer_format CHOICE): [{"text", "correct"}], graded without AI
+    # (services/learning/choices.py). Null for other questions.
+    choices: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, default=None)
     order: Mapped[int] = mapped_column(Integer, default=0)
     # Item-level pause (spec §56); the schedule shift is in ReviewState.paused_at.
     paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
