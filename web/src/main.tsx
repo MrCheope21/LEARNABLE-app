@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./app/App";
+import { App, createQueryClient, preloadPages } from "./app/App";
+import { preloadAccount, reloadAfterUpdate, startAtDashboard } from "./app/entry";
 import "./styles.css";
 import "./dashboard.css";
 import "./polish.css";
@@ -11,17 +12,30 @@ import { applyTheme, getTheme } from "./theme";
 
 applyTheme(getTheme());
 registerServiceWorker();
+reloadAfterUpdate();
+startAtDashboard();
+
+const queryClient = createQueryClient();
+preloadAccount(queryClient);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root is missing from index.html");
 
 // The browser's language first, so the first screen is not shown in English and then replaced.
 void loadCatalog(detectLanguage())
-  .catch(() => undefined)
-  .then(() =>
+  .catch(() => loadCatalog("en"))
+  .then(() => {
     createRoot(root).render(
       <StrictMode>
-        <App />
+        <App queryClient={queryClient} />
       </StrictMode>,
-    ),
-  );
+    );
+    preloadPages();
+  })
+  .catch(() => {
+    // No texts at all: the network failed before any language was ever kept here.
+    const retry = document.createElement("button");
+    retry.textContent = "Try again · Riprova";
+    retry.onclick = () => window.location.reload();
+    root.replaceChildren(retry);
+  });

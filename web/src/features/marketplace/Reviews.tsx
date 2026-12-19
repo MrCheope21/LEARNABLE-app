@@ -1,8 +1,8 @@
+import { meKey } from "../../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import type { Schemas } from "../../api/client";
 import { admin, auth, marketplace } from "../../api/endpoints";
-import { meKey } from "../../app/AppShell";
 import { ErrorBanner, QueryState } from "../../components/QueryState";
 import { StarInput, Stars } from "../../components/Stars";
 import { useLabels } from "../../components/useLabels";

@@ -1,3 +1,4 @@
+import { outlineKey } from "../../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState, type FormEvent } from "react";
 import type { Schemas } from "../../api/client";
@@ -11,7 +12,6 @@ import { Icon } from "../../components/Icon";
 import { PRIORITIES, PriorityBadge } from "../../components/PriorityBadge";
 import { useI18n } from "../../i18n";
 import { bankPrompt } from "./bankPrompt";
-import { outlineKey } from "../curriculum/CourseLayout";
 
 const ACCEPT = ".pdf,.docx,.pptx,.txt,.md,.markdown,image/*,.apkg,.xlsx,.csv,.tsv";
 // Question banks are read by their text labels: text formats only.

@@ -1,3 +1,4 @@
+import { dashboardKey, meKey } from "../../api/queryKeys";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { HelpTip } from "../../components/HelpTip";
 import { useId, useMemo, useState, type FormEvent } from "react";
@@ -5,7 +6,7 @@ import { Link } from "react-router-dom";
 import type { Schemas } from "../../api/client";
 import { studyMinutes } from "../../components/labels";
 import { auth } from "../../api/endpoints";
-import { dashboardKey, FlameIcon, meKey, XpIcon } from "../../app/AppShell";
+import { FlameIcon, XpIcon } from "../../app/AppShell";
 import { ErrorBanner } from "../../components/QueryState";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n";

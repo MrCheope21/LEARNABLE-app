@@ -1,3 +1,4 @@
+import { courseProgressKey, outlineKey } from "../../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -7,7 +8,7 @@ import { EditableTitle } from "../../components/EditableTitle";
 import { HelpTip } from "../../components/HelpTip";
 import { PriorityBadge, PrioritySelect } from "../../components/PriorityBadge";
 import { Tooltip } from "../../components/Tooltip";
-import { studyLink } from "../study/StudyPage";
+import { studyLink } from "../study/studyLink";
 import { ReferenceDrawingEditor } from "./ReferenceDrawingEditor";
 import { ErrorBanner, QueryState } from "../../components/QueryState";
 import { MemoryBlock } from "../../components/ProgressBlocks";
@@ -17,7 +18,7 @@ import { useLabels } from "../../components/useLabels";
 import { useI18n } from "../../i18n";
 import type { MessageKey } from "../../i18n/messages/en";
 import { Breadcrumbs, ConsolidatePanel } from "./Consolidate";
-import { courseProgressKey, outlineKey, refreshTitles } from "./CourseLayout";
+import { refreshTitles } from "./CourseLayout";
 
 /** Polling interval while the backend generates Learning Items. Exported for tests. */
 export const GENERATION_POLL_MS = { value: 1500 };

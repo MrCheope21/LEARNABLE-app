@@ -107,10 +107,12 @@ def read_pages(data: bytes, images: list[bytes] | None = None) -> list[Page] | N
     pictures: dict[int, list[tuple[float, float, bytes]]] = {}
     with pdf:
         for number, page in enumerate(pdf.pages, start=1):
+            height = float(page.height)
             try:
                 raw = page.extract_text_lines(return_chars=True, strip=True)
             except Exception:
-                pages.append(Page(number, float(page.height), None))
+                pages.append(Page(number, height, None))
+                page.close()
                 continue
             lines = []
             for entry in raw:
@@ -131,7 +133,8 @@ def read_pages(data: bytes, images: list[bytes] | None = None) -> list[Page] | N
                     )
             if images is not None:
                 pictures[number] = _pictures(page)
-            pages.append(Page(number, float(page.height), lines))
+            pages.append(Page(number, height, lines))
+            page.close()  # otherwise every parsed page stays in memory until the file closes
     if images is not None and pictures:
         seen = Counter(
             hashlib.sha256(png).hexdigest() for found in pictures.values() for *_, png in found

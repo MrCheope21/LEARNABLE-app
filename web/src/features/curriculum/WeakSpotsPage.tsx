@@ -1,3 +1,4 @@
+import { weakSpotsKey } from "../../api/queryKeys";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { dashboard } from "../../api/endpoints";
@@ -5,9 +6,8 @@ import { QueryState } from "../../components/QueryState";
 import { HelpTip } from "../../components/HelpTip";
 import { dateTime } from "../../components/labels";
 import { useI18n } from "../../i18n";
-import { weakSpotsKey } from "./CourseLayout";
 import { CheckRow } from "../study/EvaluationView";
-import { studyLink } from "../study/StudyPage";
+import { studyLink } from "../study/studyLink";
 
 const DRILL_CONCEPTS = 5;
 

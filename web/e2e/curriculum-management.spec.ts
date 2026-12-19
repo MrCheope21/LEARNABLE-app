@@ -108,7 +108,7 @@ test("chapters, topics and concepts collapse one by one, and stay collapsed afte
   await main.getByRole("button", { name: "Collapse Alpha" }).click();
   await expect(firstQuestion).toBeHidden();
   await expect(main.getByRole("button", { name: "Expand Alpha" })).toHaveAttribute("aria-expanded", "false");
-  await page.reload();
+  await page.goto(`/courses/${course.id}/questions`);
   await expect(main.getByRole("button", { name: "Expand Alpha" })).toBeVisible();
   await expect(firstQuestion).toBeHidden();
   // A search never hides its results inside a collapsed section.

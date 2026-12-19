@@ -1,6 +1,7 @@
+import { dashboardKey, meKey } from "../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { auth, dashboard } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { BrandLogo } from "../brand/BrandLogo";
@@ -10,20 +11,22 @@ import { badge, useInbox } from "../features/notifications/useInbox";
 import { useI18n } from "../i18n";
 import { useOffline } from "../pwa";
 import * as offlineStore from "../features/offline/store";
+import { ErrorBoundary } from "./ErrorBoundary";
 
-export const dashboardKey = ["dashboard"] as const;
-export const meKey = ["me"] as const;
 
 /** Full-width blue navigation: logo (home), destinations, streak, XP and the account menu. */
 export function AppShell() {
+  const { pathname } = useLocation();
   return (
     <div className="shell">
       <TopNav />
       <OfflineNotice />
       <div className="content">
-        <Suspense fallback={<div className="state" role="status" aria-busy="true" />}>
-          <Outlet />
-        </Suspense>
+        <ErrorBoundary resetKey={pathname}>
+          <Suspense fallback={<div className="state" role="status" aria-busy="true" />}>
+            <Outlet />
+          </Suspense>
+        </ErrorBoundary>
       </div>
       <BottomNav />
     </div>

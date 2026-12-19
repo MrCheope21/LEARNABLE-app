@@ -446,6 +446,16 @@ summary.know-row .know-name::before { content: "▸"; display: inline-block; wid
 /* Editing a question opens its editor under the whole row, not in a column of it. */
 .question-row > .item-editor, .question-row > .reference-drawing, .question-row > .question-image-editor { grid-column: 1 / -1; }
 .question-row .question-text { min-width: 0; }
+/* Long lists: each entry is laid out and painted on its own, so a tick doesn't repaint them all.
+   This clips, hence not around a row being dragged, and with room at the sides for focus rings. */
+.question-single, .question-concept:not(:has(.dragging)) { contain: content; }
+.question-concept { padding-inline: 4px; margin-inline: -4px; }
+/* What is off screen waits until it comes near; it stays in the page (search in page, Tab, screen
+   readers). Not while questions can be dragged: heights are only estimated until seen, and a list
+   that shifts during a drag drops the question in the wrong place. */
+.questions-page:not(:has(.drag-handle)) :is(.question-single, .question-concept),
+.queue-groups.wide .queue-list > li { content-visibility: auto; contain-intrinsic-size: auto var(--row-estimate, 4rem); }
+@media (max-width: 640px) { .questions-page, .queue-groups.wide { --row-estimate: 10rem; } }
 .tidy-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; margin-bottom: 0.8rem; }
 
 /* A picture that belongs to the question (a graph, a table, a diagram to read). */

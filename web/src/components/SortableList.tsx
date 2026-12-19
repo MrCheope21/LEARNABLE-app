@@ -40,17 +40,35 @@ type Props<T extends { id: string }> = {
  * Space). The new order shows at once and is saved in the background; if saving fails the list
  * returns to the server's order and the error is shown.
  */
-export function SortableList<T extends { id: string }>({
+export function SortableList<T extends { id: string }>(props: Props<T>) {
+  const { t } = useI18n();
+  // In a course only its author orders, nothing here ever moves: no drag machinery for its rows.
+  if (!useReadOnlyCourse()) return <DraggableList {...props} />;
+  return (
+    <>
+      <ul className={listClass(props.className)}>
+        {props.items.map((item) => (
+          <li key={item.id} className="sortable-row">
+            <div className="sortable-content">{props.renderItem(item)}</div>
+          </li>
+        ))}
+      </ul>
+      {props.items.length > 1 && <p className="hint">{t("course.authorOrder")}</p>}
+    </>
+  );
+}
+
+const listClass = (className = "") => `sortable-list ${className}`.trim();
+
+function DraggableList<T extends { id: string }>({
   items,
   itemLabel,
   onReorder,
   renderItem,
-  disabledReason: reason,
-  className = "",
+  disabledReason,
+  className,
 }: Props<T>) {
   const { t } = useI18n();
-  const readOnly = useReadOnlyCourse();
-  const disabledReason = readOnly ? t("course.authorOrder") : reason;
   // The optimistic order, tied to the `items` it was made from: once the refetch delivers a new
   // list (or the save fails), the server's order shows again. No effect needed to reset it.
   const [pending, setPending] = useState<{ base: T[]; order: T[] } | null>(null);
@@ -91,7 +109,7 @@ export function SortableList<T extends { id: string }>({
     <>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd} accessibility={{ announcements }}>
         <SortableContext items={shown} strategy={verticalListSortingStrategy} disabled={!sortable}>
-          <ul className={`sortable-list ${className}`.trim()}>
+          <ul className={listClass(className)}>
             {shown.map((item) => (
               <SortableRow key={item.id} id={item.id} label={itemLabel(item)} sortable={sortable}>
                 {renderItem(item)}

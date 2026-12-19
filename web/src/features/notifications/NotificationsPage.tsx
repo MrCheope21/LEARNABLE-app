@@ -1,3 +1,4 @@
+import { inboxKey } from "../../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -8,7 +9,6 @@ import { ErrorBanner, QueryState } from "../../components/QueryState";
 import { dateTime } from "../../components/labels";
 import { useI18n } from "../../i18n";
 import type { MessageKey } from "../../i18n/messages/en";
-import { inboxKey } from "./useInbox";
 
 type Item = Schemas["NotificationRead"];
 

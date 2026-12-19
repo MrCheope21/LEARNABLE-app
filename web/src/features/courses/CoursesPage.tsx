@@ -1,6 +1,6 @@
+import { dashboardKey } from "../../api/queryKeys";
 import { useQuery } from "@tanstack/react-query";
 import { dashboard } from "../../api/endpoints";
-import { dashboardKey } from "../../app/AppShell";
 import { QueryState } from "../../components/QueryState";
 import { useI18n } from "../../i18n";
 import { CourseLibrary } from "../dashboard/CourseLibrary";

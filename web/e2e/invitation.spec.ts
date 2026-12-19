@@ -63,7 +63,7 @@ test("an administrator invites someone, who receives the link and creates an acc
   await expect(reuse.getByRole("alert")).toContainText("invitation");
 
   // 6. The administrator sees it used, and the new account listed (usage only, no content).
-  await page.reload();
+  await page.goto("/admin");
   await page.getByRole("button", { name: "Invitations" }).click();
   await expect(page.getByText(`Used by ${NEWCOMER}`)).toBeVisible();
   await page.getByRole("button", { name: "Accounts" }).click();

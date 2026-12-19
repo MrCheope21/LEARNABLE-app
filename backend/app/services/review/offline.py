@@ -32,8 +32,9 @@ from app.schemas.review import (
     OfflineSyncResult,
 )
 from app.services.courses.service import get_owned_course
-from app.services.review import service as review
 from app.services.review.pool import eligible_items
+from app.services.review.schedule import add_history
+from app.services.review.session_state import WITH_QUESTIONS, pick_question
 from app.services.rewards import service as rewards
 from app.services.scheduling.policy import SchedulingError
 from app.services.scheduling.store import policy_for, snapshot_of, store
@@ -69,16 +70,19 @@ def pack(
     now = utc_now()
     until = now + timedelta(days=days)
     items = db.scalars(
-        eligible_items(course.id).where(
+        eligible_items(course.id)
+        .where(
             ReviewState.state != MemoryState.NEW,
             ReviewState.paused_at.is_(None),
             ReviewState.due_at.is_not(None),
             ReviewState.due_at <= until,
         )
+        .limit(PACK_MAX)
+        .options(*WITH_QUESTIONS)
     ).all()
     cards = []
-    for item in items[:PACK_MAX]:
-        question = review._pick_question(item)
+    for item in items:
+        question = pick_question(item)
         cards.append(
             OfflineCard(
                 learning_item_id=item.id,
@@ -182,7 +186,7 @@ def sync(
             transition = None
         if transition is not None:
             store(state, transition.after)
-            review._history(
+            add_history(
                 db,
                 item,
                 answer,

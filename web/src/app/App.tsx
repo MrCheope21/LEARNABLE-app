@@ -1,26 +1,42 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { AuthProvider, useAuth } from "../auth/AuthContext";
 import { ResetPasswordPage } from "../auth/PasswordPages";
 import { SignInPage } from "../auth/SignInPage";
-import { ChapterPage } from "../features/curriculum/ChapterPage";
-import { ConceptPage } from "../features/curriculum/ConceptPage";
-import { CourseLayout } from "../features/curriculum/CourseLayout";
-import { CourseOverview } from "../features/curriculum/CourseOverview";
-import { WeakSpotsPage } from "../features/curriculum/WeakSpotsPage";
-import { CommunityPage, ProfilePage } from "../features/community/CommunityPage";
-import { NotificationsPage } from "../features/notifications/NotificationsPage";
 import { I18nProvider } from "../i18n";
-import { TopicPage } from "../features/curriculum/TopicPage";
 import { CoursesPage } from "../features/courses/CoursesPage";
 import { DashboardPage } from "../features/dashboard/DashboardPage";
-import { ReviewHubPage } from "../features/home/HomePage";
-import { ReviewQueuePage } from "../features/home/ReviewQueuePage";
 import { OfflinePage } from "../features/offline/OfflinePage";
-import { ProgressPage } from "../features/progress/ProgressPage";
 import { AppShell } from "./AppShell";
+import { quietly } from "./entry";
+import { ErrorBoundary } from "./ErrorBoundary";
+
+// The dashboard ships with the app. These pages are where people go from there: fetched as soon as
+// the first screen is up (preloadPages), so opening one doesn't wait for its code.
+const often = {
+  StudyPage: () => import("../features/study/StudyPage"),
+  CourseLayout: () => import("../features/curriculum/CourseLayout"),
+  CourseOverview: () => import("../features/curriculum/CourseOverview"),
+  ChapterPage: () => import("../features/curriculum/ChapterPage"),
+  TopicPage: () => import("../features/curriculum/TopicPage"),
+  ConceptPage: () => import("../features/curriculum/ConceptPage"),
+  CourseMaterialPage: () => import("../features/material/MaterialPanel"),
+  ReviewHubPage: () => import("../features/home/HomePage"),
+  ReviewQueuePage: () => import("../features/home/ReviewQueuePage"),
+  ProgressPage: () => import("../features/progress/ProgressPage"),
+};
+const StudyPage = lazy(() => often.StudyPage().then((m) => ({ default: m.StudyPage })));
+const CourseLayout = lazy(() => often.CourseLayout().then((m) => ({ default: m.CourseLayout })));
+const CourseOverview = lazy(() => often.CourseOverview().then((m) => ({ default: m.CourseOverview })));
+const ChapterPage = lazy(() => often.ChapterPage().then((m) => ({ default: m.ChapterPage })));
+const TopicPage = lazy(() => often.TopicPage().then((m) => ({ default: m.TopicPage })));
+const ConceptPage = lazy(() => often.ConceptPage().then((m) => ({ default: m.ConceptPage })));
+const CourseMaterialPage = lazy(() => often.CourseMaterialPage().then((m) => ({ default: m.CourseMaterialPage })));
+const ReviewHubPage = lazy(() => often.ReviewHubPage().then((m) => ({ default: m.ReviewHubPage })));
+const ReviewQueuePage = lazy(() => often.ReviewQueuePage().then((m) => ({ default: m.ReviewQueuePage })));
+const ProgressPage = lazy(() => often.ProgressPage().then((m) => ({ default: m.ProgressPage })));
 
 // Pages most visits never open are fetched when first opened.
 const AdminPage = lazy(() => import("../features/admin/AdminPage").then((m) => ({ default: m.AdminPage })));
@@ -28,15 +44,24 @@ const ProposalPage = lazy(() => import("../features/curriculum/ProposalPage").th
 const QuestionsPage = lazy(() => import("../features/curriculum/QuestionsPage").then((m) => ({ default: m.QuestionsPage })));
 const ChatThreadPage = lazy(() => import("../features/community/ChatPage").then((m) => ({ default: m.ChatThreadPage })));
 const CourseLeaderboardPage = lazy(() => import("../features/community/CourseLeaderboardPage").then((m) => ({ default: m.CourseLeaderboardPage })));
+const CommunityPage = lazy(() => import("../features/community/CommunityPage").then((m) => ({ default: m.CommunityPage })));
+const ProfilePage = lazy(() => import("../features/community/CommunityPage").then((m) => ({ default: m.ProfilePage })));
+const NotificationsPage = lazy(() => import("../features/notifications/NotificationsPage").then((m) => ({ default: m.NotificationsPage })));
 const GuidePage = lazy(() => import("../features/guide/GuidePage").then((m) => ({ default: m.GuidePage })));
 const ListingPage = lazy(() => import("../features/marketplace/ListingPage").then((m) => ({ default: m.ListingPage })));
 const MarketplacePage = lazy(() => import("../features/marketplace/MarketplacePage").then((m) => ({ default: m.MarketplacePage })));
 const SalesPage = lazy(() => import("../features/marketplace/SalesPage").then((m) => ({ default: m.SalesPage })));
 const SettingsPage = lazy(() => import("../features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const ActivityPage = lazy(() => import("../features/dashboard/ActivityPage").then((m) => ({ default: m.ActivityPage })));
-const CourseMaterialPage = lazy(() => import("../features/material/MaterialPanel").then((m) => ({ default: m.CourseMaterialPage })));
 const PrivacyPage = lazy(() => import("../features/privacy/PrivacyPage").then((m) => ({ default: m.PrivacyPage })));
-const StudyPage = lazy(() => import("../features/study/StudyPage").then((m) => ({ default: m.StudyPage })));
+const WeakSpotsPage = lazy(() => import("../features/curriculum/WeakSpotsPage").then((m) => ({ default: m.WeakSpotsPage })));
+
+/** Fetches the pages people open most, once the browser has nothing better to do. */
+export function preloadPages(): void {
+  const load = () => Object.values(often).forEach((page) => void quietly(page));
+  if ("requestIdleCallback" in window) window.requestIdleCallback(load, { timeout: 4000 });
+  else setTimeout(load, 1500); // Safari
+}
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -57,8 +82,10 @@ function CourseMaterialRoute() {
 }
 
 export function AppRoutes() {
+  const { pathname } = useLocation();
   return (
     <I18nProvider>
+      <ErrorBoundary resetKey={pathname}>
       <Suspense fallback={<div className="state" role="status" aria-busy="true" />}>
       <Routes>
         {/* A reset link must open whether or not this browser is signed in. */}
@@ -66,8 +93,16 @@ export function AppRoutes() {
         <Route path="*" element={<SignedInRoutes />} />
       </Routes>
       </Suspense>
+      </ErrorBoundary>
     </I18nProvider>
   );
+}
+
+/** Signing in always leads to the dashboard, whatever page was asked for or open before. */
+function SignInRoute() {
+  const { pathname, search } = useLocation();
+  // The query stays: an invitation link carries its code there.
+  return pathname === "/" ? <SignInPage /> : <Navigate to={{ pathname: "/", search }} replace />;
 }
 
 function SignedInRoutes() {
@@ -76,7 +111,7 @@ function SignedInRoutes() {
     return (
       <Routes>
         <Route path="/privacy" element={<PrivacyPage signedIn={false} />} />
-        <Route path="*" element={<SignInPage />} />
+        <Route path="*" element={<SignInRoute />} />
       </Routes>
     );
   }

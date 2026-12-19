@@ -285,7 +285,8 @@ def test_review_reminder_once_a_day_when_questions_are_due(client, auth_headers,
         # Nothing due yet, then one question becomes due.
         assert push.send_reminders(db_session, fake, evening) == 0
         for state in db_session.scalars(select(ReviewState)):
-            state.due_at = noon - timedelta(hours=1)
+            # Due by the real clock too, whatever the time the test runs at.
+            state.due_at = noon - timedelta(days=1)
         db_session.commit()
         client.put(f"{API}/push/reminder", json={"hour": 18}, headers=ada["headers"])
         db_session.expire_all()

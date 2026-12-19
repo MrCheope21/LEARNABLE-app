@@ -1,4 +1,6 @@
+import { courseProgressKey, outlineKey } from "../../api/queryKeys";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { Link, useParams } from "react-router-dom";
 import { courses, progress, reorder } from "../../api/endpoints";
 import { EditableTitle } from "../../components/EditableTitle";
@@ -7,7 +9,7 @@ import { SortableList } from "../../components/SortableList";
 import { percent } from "../../components/labels";
 import { useLabels } from "../../components/useLabels";
 import { useI18n } from "../../i18n";
-import { courseProgressKey, outlineKey, refreshTitles } from "./CourseLayout";
+import { refreshTitles } from "./CourseLayout";
 import { Breadcrumbs } from "./Consolidate";
 
 export function TopicPage() {
@@ -17,7 +19,10 @@ export function TopicPage() {
   const queryClient = useQueryClient();
   const outline = useQuery({ queryKey: outlineKey(courseId), queryFn: () => courses.outline(courseId) });
   const courseProgress = useQuery({ queryKey: courseProgressKey(courseId), queryFn: () => progress.course(courseId) });
-  const topicProgress = courseProgress.data?.chapters.flatMap((c) => c.topics).find((t) => t.id === topicId);
+  const masteryOf = useMemo(() => {
+    const topic = courseProgress.data?.chapters.flatMap((c) => c.topics).find((t) => t.id === topicId);
+    return new Map(topic?.concepts.map((c) => [c.id, c.memory.mastery]));
+  }, [courseProgress.data, topicId]);
 
   return (
     <div className="page">
@@ -56,7 +61,7 @@ export function TopicPage() {
                         <Link to={`/courses/${courseId}/concepts/${concept.id}`}>{concept.title}</Link>
                         {concept.needs_source_review && <span className="pill warning">{t("topic.needsReview")}</span>}
                         <span className="row-meta">
-                          {t("topic.conceptMeta", { state: studyStateLabel[concept.study_state], mastery: percent(topicProgress?.concepts.find((c) => c.id === concept.id)?.memory.mastery) })}
+                          {t("topic.conceptMeta", { state: studyStateLabel[concept.study_state], mastery: percent(masteryOf.get(concept.id)) })}
                         </span>
                       </>
                     )}

@@ -70,7 +70,8 @@ class MarketplaceListing(Base):
     preview_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     currency: Mapped[str] = mapped_column(String(3), default="EUR", server_default="EUR")
     version: Mapped[int] = mapped_column(Integer, default=1)
-    snapshot: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # The whole course: read only where it is used, not with every listing of a page.
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, deferred=True)
     chapter_count: Mapped[int] = mapped_column(Integer, default=0)
     item_count: Mapped[int] = mapped_column(Integer, default=0)
     acquisition_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

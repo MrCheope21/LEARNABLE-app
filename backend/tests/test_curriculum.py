@@ -10,7 +10,7 @@ from datetime import timedelta
 
 import pytest
 from samples import make_png
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from app.ai.factory import get_ai_provider
 from app.ai.mock import MockAIProvider
@@ -497,3 +497,37 @@ def test_outline_nests_and_orders_the_whole_course(client, course):
 
     [outlined] = client.get(f"/api/v1/courses/{course_id}/outline", headers=headers).json()
     assert [c["title"] for c in outlined["topics"][0]["concepts"]] == ["First", "Second"]
+
+
+def test_outline_takes_the_same_queries_whatever_its_size(client, course, engine):
+    """A column the response shows but the service doesn't load would cost a query per Concept."""
+    headers, course_id = course
+
+    def add(parent, kind, title):
+        path = f"/api/v1/{parent}/{kind}"
+        return client.post(path, json={"title": title}, headers=headers).json()["id"]
+
+    def count_queries():
+        statements = []
+
+        def before(*_args):
+            statements.append(1)
+
+        event.listen(engine, "before_cursor_execute", before)
+        try:
+            outline = client.get(f"/api/v1/courses/{course_id}/outline", headers=headers).json()
+        finally:
+            event.remove(engine, "before_cursor_execute", before)
+        return len(outline), len(statements)
+
+    def add_chapter():
+        chapter = add(f"courses/{course_id}", "chapters", "Ch")
+        for _ in range(2):
+            topic = add(f"chapters/{chapter}", "topics", "T")
+            for _ in range(2):
+                add(f"topics/{topic}", "concepts", "C")
+
+    add_chapter()
+    before, queries = count_queries()
+    add_chapter()
+    assert count_queries() == (before + 1, queries)

@@ -90,20 +90,29 @@ test("consolidation loop: concept → activate → I have studied it → 3 good 
   await expect(page.getByText("Good answer 1 of 3")).toBeVisible();
   await expect(page.getByText(/Correct answer: \+10 XP/)).toBeVisible();
   await page.getByRole("button", { name: "Show hint" }).click();
-  await expect(page.getByText("Using a hint halves the XP for this answer.")).toBeVisible();
+  await expect(page.getByText(/Using a hint halves the XP for this answer/)).toBeVisible();
   await page.getByRole("button", { name: "Reveal hint" }).click();
   await expect(page.getByText(/Correct answer: \+5 XP/)).toBeVisible();
-  // The reveal is stored on the server: a reload keeps it.
+  // A reload starts from the dashboard; back in the session, the reveal is still there (it is
+  // stored on the server).
+  const sessionUrl = page.url();
   await page.reload();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goto(sessionUrl);
   await expect(page.getByText(/Correct answer: \+5 XP/)).toBeVisible();
 
   const first = await answerCurrent(page);
   expect(first.consolidation_round).toBe(1);
   expect(first.xp).toMatchObject({ correct: true, xp: 5, hint_used: true, ordinal: 1 });
-  await expect(page.getByText(/Correct · \+5 XP · Hint used/)).toBeVisible();
+  await expect(page.getByText(/Correct · \+5 XP · Help used: the question stays at its level/)).toBeVisible();
   expect(first.schedule).toBeNull(); // rounds seconds apart aren't reviews
 
-  // Rounds 2 and 3 of the same item: still level 0, so 10 XP each (xp_v2).
+  // An answer given with help isn't one of the three good ones: the item still needs all three,
+  // each at level 0, so 10 XP (xp_v2).
+  await page.getByRole("button", { name: /Continue/ }).click();
+  await expect(page.getByText("Good answer 1 of 3")).toBeVisible();
+  const unaided = await answerCurrent(page);
+  expect(unaided.xp?.xp).toBe(10);
   await page.getByRole("button", { name: /Continue/ }).click();
   await expect(page.getByText("Good answer 2 of 3")).toBeVisible();
   const second = await answerCurrent(page);
@@ -111,17 +120,17 @@ test("consolidation loop: concept → activate → I have studied it → 3 good 
   await page.getByRole("button", { name: /Continue/ }).click();
   await expect(page.getByText("Good answer 3 of 3")).toBeVisible();
   const third = await answerCurrent(page);
-  expect(third.xp?.xp).toBe(10);
+  expect(third.xp).toBeNull(); // three correct answers to this item were already rewarded
   // Only the last round is scheduled: an encoding, level 0 → 1.
   expect(third.schedule?.next_level).toBe(1);
 
-  // Disagree on round 3 → Hard: the schedule is replayed, the XP stays as decided.
+  // Disagree on round 3 → Hard: the schedule is replayed, and no XP is added.
   await page.getByRole("button", { name: "Disagree with the grade?" }).click();
   const overridden = responseTo(page, "POST", new RegExp(`^/api/v1/answers/${third.answer_id}/override$`));
   await page.getByRole("button", { name: /^Hard/ }).click();
   const override = (await (await overridden).json()) as AnswerResult;
   expect(override.final_outcome).toBe("HARD");
-  expect(override.xp?.xp).toBe(10);
+  expect(override.xp).toBeNull();
   await expect(page.getByText("Graded by you")).toBeVisible();
 
   // Finish the batch (other items, if the concept has several).
@@ -145,8 +154,8 @@ test("consolidation loop: concept → activate → I have studied it → 3 good 
   await expect(page.getByLabel(`XP earned today: ${dashboard.xp.today}`)).toBeVisible();
 
   await page.getByRole("link", { name: "Progress" }).click();
-  await expect(page.getByRole("heading", { name: "Curriculum", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Memory", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "By chapter and topic", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Exam", exact: true })).toBeVisible();
 
   // The stored history of round 3: the AI-graded review kept, superseded by the user's grade.
   const history = await apiGet<ReviewRow[]>(page, `/api/v1/learning-items/${third.learning_item_id}/reviews`);

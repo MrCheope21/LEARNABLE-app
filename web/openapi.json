@@ -8044,6 +8044,123 @@
         "title": "SessionRead",
         "type": "object"
       },
+      "SessionStarted": {
+        "description": "A session just created, with its first card: the app shows it without asking again.",
+        "properties": {
+          "affects_schedule": {
+            "title": "Affects Schedule",
+            "type": "boolean"
+          },
+          "chapter_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chapter Id"
+          },
+          "concept_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concept Ids"
+          },
+          "course_id": {
+            "format": "uuid",
+            "title": "Course Id",
+            "type": "string"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "first": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "intent": {
+            "$ref": "#/components/schemas/SessionIntent"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "selection_mode": {
+            "$ref": "#/components/schemas/SelectionMode"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "xp_earned": {
+            "default": 0,
+            "title": "Xp Earned",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "course_id",
+          "intent",
+          "selection_mode",
+          "affects_schedule",
+          "chapter_id",
+          "topic_id",
+          "total",
+          "position",
+          "started_at",
+          "ended_at"
+        ],
+        "title": "SessionStarted",
+        "type": "object"
+      },
       "Streak": {
         "properties": {
           "current": {
@@ -13707,7 +13824,7 @@
     },
     "/api/v1/courses/{course_id}/review-sessions": {
       "post": {
-        "description": "Builds the pool now and stores it (409 `empty_pool` when nothing qualifies).",
+        "description": "Builds the pool now and stores it (409 `empty_pool` when nothing qualifies). `first`:\nwhat GET /review-sessions/{id}/next would return.",
         "operationId": "create_session_api_v1_courses__course_id__review_sessions_post",
         "parameters": [
           {
@@ -13736,7 +13853,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionRead"
+                  "$ref": "#/components/schemas/SessionStarted"
                 }
               }
             },

@@ -17,7 +17,7 @@ import uuid
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload, sessionmaker
+from sqlalchemy.orm import Session, joinedload, selectinload, sessionmaker
 
 from app.ai.provider import AIProvider, LearningItemsResult
 from app.ai.schemas import (
@@ -335,7 +335,7 @@ def list_items(db: Session, user_id: uuid.UUID, concept_id: uuid.UUID) -> list[L
             select(LearningItem)
             .where(LearningItem.concept_id == concept.id)
             .order_by(LearningItem.order, LearningItem.created_at)
-            .options(selectinload(LearningItem.questions), selectinload(LearningItem.review_state))
+            .options(selectinload(LearningItem.questions), joinedload(LearningItem.review_state))
         )
     )
 

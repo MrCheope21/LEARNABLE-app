@@ -54,9 +54,10 @@ MAX_STREAK_DAYS = 400
 def dashboard(db: Session, user: User, weeks: int = DEFAULT_ACTIVITY_WEEKS) -> Dashboard:
     as_of = utc_now()
     today = local_day(user.timezone, as_of)
-    cards = _course_cards(db, user, as_of, course_id=None)
+    # Read once, shared by the course cards, the next step and the planner.
     unfinished = _unfinished_consolidations(db, user.id)
-    reviewable = _reviewable_due_dates(db, user.id)
+    reviewable = _reviewable_items(db, user.id)
+    cards = _course_cards(db, user, as_of, unfinished, reviewable)
     xp_total = int(
         db.scalar(
             select(func.coalesce(func.sum(DailyActivity.xp), 0)).where(
@@ -77,14 +78,21 @@ def dashboard(db: Session, user: User, weeks: int = DEFAULT_ACTIVITY_WEEKS) -> D
         xp=XpSummary(total=xp_total, today=today_row.xp if today_row else 0),
         streak=_streak(db, user.id, today),
         goal=DailyGoal(target=user.daily_goal, done=today_row.attempts if today_row else 0),
-        planner=planner(reviewable, as_of),
+        planner=planner([i.due_at for i in reviewable if i.due_at is not None], as_of),
         activity=activity(db, user, weeks, today=today),
     )
 
 
 def course_card(db: Session, user: User, course_id: uuid.UUID) -> CourseCard:
     get_owned_course(db, user.id, course_id)
-    [card] = _course_cards(db, user, utc_now(), course_id=course_id)
+    [card] = _course_cards(
+        db,
+        user,
+        utc_now(),
+        _unfinished_consolidations(db, user.id),
+        _reviewable_items(db, user.id, course_id),
+        course_id=course_id,
+    )
     return card
 
 
@@ -204,11 +212,28 @@ class _ConceptRow:
     course_id: uuid.UUID
     title: str
     state: StudyState
+    # Its items in training (any eligibility), and how many of them are still NEW.
+    trained: int
+    trained_new: int
+
+
+@dataclass
+class _ReviewableItem:
+    concept_id: uuid.UUID
+    new: bool
+    # When a review will ask it; None for a NEW item or one whose schedule is stopped.
+    due_at: datetime | None
 
 
 def _course_cards(
-    db: Session, user: User, as_of: datetime, course_id: uuid.UUID | None
+    db: Session,
+    user: User,
+    as_of: datetime,
+    unfinished_sessions: list[ReviewSession],
+    reviewable: list[_ReviewableItem],
+    course_id: uuid.UUID | None = None,
 ) -> list[CourseCard]:
+    """The card of every Course, or of `course_id` alone; `reviewable` covers the same Courses."""
     course_filter = [Course.user_id == user.id]
     if course_id is not None:
         course_filter.append(Course.id == course_id)
@@ -217,13 +242,32 @@ def _course_cards(
         return []
     ids = [c.id for c in courses]
 
-    # Concepts in course order (Chapter → Topic → Concept), one query.
+    items = (
+        select(
+            LearningItem.concept_id,
+            func.count().label("trained"),
+            func.sum(case((ReviewState.state == MemoryState.NEW, 1), else_=0)).label("new"),
+        )
+        .join(ReviewState, ReviewState.learning_item_id == LearningItem.id)
+        .where(LearningItem.course_id.in_(ids), LearningItem.in_training.is_(True))
+        .group_by(LearningItem.concept_id)
+        .subquery()
+    )
+    # Concepts in course order (Chapter → Topic → Concept) with their items' counts, one query.
     concepts = [
-        _ConceptRow(cid, course, title, state)
-        for cid, course, title, state in db.execute(
-            select(Concept.id, Concept.course_id, Concept.title, Concept.study_state)
+        _ConceptRow(cid, course, title, state, int(trained or 0), int(new or 0))
+        for cid, course, title, state, trained, new in db.execute(
+            select(
+                Concept.id,
+                Concept.course_id,
+                Concept.title,
+                Concept.study_state,
+                items.c.trained,
+                items.c.new,
+            )
             .join(Topic, Topic.id == Concept.topic_id)
             .join(Chapter, Chapter.id == Concept.chapter_id)
+            .outerjoin(items, items.c.concept_id == Concept.id)
             .where(Concept.course_id.in_(ids))
             .order_by(
                 Chapter.order,
@@ -235,43 +279,18 @@ def _course_cards(
             )
         ).tuples()
     ]
+    by_course: dict[uuid.UUID, list[_ConceptRow]] = defaultdict(list)
+    for concept in concepts:
+        by_course[concept.course_id].append(concept)
 
-    # Trained items per Concept: how many, and how many still NEW (any eligibility).
-    trained: dict[uuid.UUID, tuple[int, int]] = {}
-    for concept_id, total, new in db.execute(
-        select(
-            LearningItem.concept_id,
-            func.count(),
-            func.sum(case((ReviewState.state == MemoryState.NEW, 1), else_=0)),
-        )
-        .join(ReviewState, ReviewState.learning_item_id == LearningItem.id)
-        .where(LearningItem.course_id.in_(ids), LearningItem.in_training.is_(True))
-        .group_by(LearningItem.concept_id)
-    ).tuples():
-        trained[concept_id] = (int(total), int(new or 0))
-
-    # Reviewable items (session eligibility): due now, and NEW ones ready per Concept.
+    # Reviewable items per Concept: due now, and NEW ones ready.
     due_now: dict[uuid.UUID, int] = defaultdict(int)
     new_ready: dict[uuid.UUID, int] = defaultdict(int)
-    new_ready_concept: dict[uuid.UUID, int] = defaultdict(int)
-    rows = db.execute(
-        eligible_items_for_user(user.id)
-        .where(LearningItem.course_id.in_(ids))
-        .order_by(None)
-        .with_only_columns(
-            LearningItem.course_id,
-            LearningItem.concept_id,
-            ReviewState.state,
-            ReviewState.due_at,
-            ReviewState.paused_at,
-        )
-    ).tuples()
-    for item_course, concept_id, state, due_at, paused_at in rows:
-        if state is MemoryState.NEW:
-            new_ready[item_course] += 1
-            new_ready_concept[concept_id] += 1
-        elif due_at is not None and paused_at is None and _aware(due_at) <= as_of:
-            due_now[item_course] += 1
+    for item in reviewable:
+        if item.new:
+            new_ready[item.concept_id] += 1
+        elif item.due_at is not None and item.due_at <= as_of:
+            due_now[item.concept_id] += 1
 
     last_studied = dict(
         db.execute(
@@ -282,24 +301,16 @@ def _course_cards(
         .tuples()
         .all()
     )
-    unfinished = {s.course_id: s for s in _unfinished_consolidations(db, user.id)}
+    unfinished = {s.course_id: s for s in unfinished_sessions}
 
     authors = _marketplace_authors(db, courses)
-
-    by_course: dict[uuid.UUID, list[_ConceptRow]] = defaultdict(list)
-    for concept in concepts:
-        by_course[concept.course_id].append(concept)
 
     cards = []
     for course in courses:
         course_concepts = by_course[course.id]
-        studied = sum(
-            1
-            for c in course_concepts
-            if c.id in trained and trained[c.id][0] > 0 and trained[c.id][1] == 0
-        )
-        items_total = sum(trained[c.id][0] for c in course_concepts if c.id in trained)
-        items_new = sum(trained[c.id][1] for c in course_concepts if c.id in trained)
+        studied = sum(1 for c in course_concepts if c.trained > 0 and c.trained_new == 0)
+        items_total = sum(c.trained for c in course_concepts)
+        items_new = sum(c.trained_new for c in course_concepts)
         cards.append(
             CourseCard(
                 id=course.id,
@@ -315,12 +326,36 @@ def _course_cards(
                 concepts_studied=studied,
                 items_trained=items_total,
                 items_introduced=items_total - items_new,
-                due_now=due_now[course.id],
-                new_ready=new_ready[course.id],
-                learn=_learn_action(course_concepts, new_ready_concept, unfinished.get(course.id)),
+                due_now=sum(due_now[c.id] for c in course_concepts),
+                new_ready=sum(new_ready[c.id] for c in course_concepts),
+                learn=_learn_action(course_concepts, new_ready, unfinished.get(course.id)),
             )
         )
     return cards
+
+
+def _reviewable_items(
+    db: Session, user_id: uuid.UUID, course_id: uuid.UUID | None = None
+) -> list[_ReviewableItem]:
+    """Every item a session may ask, in all the user's Courses or in one."""
+    stmt = eligible_items_for_user(user_id).order_by(None)
+    if course_id is not None:
+        stmt = stmt.where(LearningItem.course_id == course_id)
+    rows = db.execute(
+        stmt.with_only_columns(
+            LearningItem.concept_id, ReviewState.state, ReviewState.due_at, ReviewState.paused_at
+        )
+    ).tuples()
+    return [
+        _ReviewableItem(
+            concept_id,
+            new=state is MemoryState.NEW,
+            due_at=None
+            if state is MemoryState.NEW or due_at is None or paused_at is not None
+            else _aware(due_at),
+        )
+        for concept_id, state, due_at, paused_at in rows
+    ]
 
 
 def _marketplace_authors(db: Session, courses: Sequence[Course]) -> dict[uuid.UUID, str]:
@@ -507,21 +542,6 @@ def _streak(db: Session, user_id: uuid.UUID, today: date) -> Streak:
         today_complete=today_complete,
         last_7_days=[StreakDay(date=d, active=d in days) for d in week],
     )
-
-
-def _reviewable_due_dates(db: Session, user_id: uuid.UUID) -> list[datetime]:
-    """Due dates of every encoded, reviewable, unpaused item: what reviews will ask."""
-    rows = db.execute(
-        eligible_items_for_user(user_id)
-        .order_by(None)
-        .where(
-            ReviewState.state != MemoryState.NEW,
-            ReviewState.due_at.is_not(None),
-            ReviewState.paused_at.is_(None),
-        )
-        .with_only_columns(ReviewState.due_at)
-    ).scalars()
-    return [_aware(due) for due in rows if due is not None]
 
 
 def _aware(value: datetime) -> datetime:

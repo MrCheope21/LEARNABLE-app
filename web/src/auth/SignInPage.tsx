@@ -38,7 +38,7 @@ export function SignInPage() {
       window.history.replaceState(null, "", window.location.pathname);
       setPassword("");
     } catch (e) {
-      setError(userMessage(e));
+      setError(userMessage(e, t));
     } finally {
       setBusy(false);
     }

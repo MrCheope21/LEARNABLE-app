@@ -16,9 +16,13 @@ export type Removal = {
  * whose questions are all selected (a group with no questions at all is left alone, and empty
  * concepts inside a removed group go with it). Only the outermost groups are listed.
  */
-export function removalFor(chapters: Chapter[], items: Item[], selected: Set<string>): Removal {
+export function removalFor(chapters: Chapter[], items: Item[], selected: ReadonlySet<string>): Removal {
   const byConcept = new Map<string, string[]>();
-  for (const item of items) byConcept.set(item.concept_id, [...(byConcept.get(item.concept_id) ?? []), item.id]);
+  for (const item of items) {
+    const ids = byConcept.get(item.concept_id);
+    if (ids) ids.push(item.id);
+    else byConcept.set(item.concept_id, [item.id]);
+  }
   const covered = (ids: string[]) => ids.length > 0 && ids.every((id) => selected.has(id));
   const result: Removal = { chapterIds: [], topicIds: [], conceptIds: [], itemIds: [] };
   const inRemoved = new Set<string>();

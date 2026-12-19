@@ -163,20 +163,21 @@ def select_pool(
                 "Selection mode SELECTED needs learning_item_ids.",
                 details={"reason": "no_items_selected"},
             )
+        ids = stmt.with_only_columns(LearningItem.id)
         if intent is SessionIntent.SCHEDULED_REVIEW:
             # Chosen from the due list: only items that are due, and in course order (the order
             # they were added), not the order the boxes were ticked.
-            due = stmt.where(
+            due = ids.where(
                 LearningItem.id.in_(wanted),
                 ReviewState.due_at <= now,
                 ReviewState.paused_at.is_(None),
             )
-            return [item.id for item in db.scalars(due.limit(limit))]
-        found = {item.id for item in db.scalars(stmt.where(LearningItem.id.in_(wanted)))}
+            return list(db.scalars(due.limit(limit)))
+        found = set(db.scalars(ids.where(LearningItem.id.in_(wanted))))
         return [i for i in wanted if i in found][:limit]
 
     elif mode is SelectionMode.RANDOM:
         # random() exists in both SQLite and PostgreSQL. The drawn order is stored in the
         # session, so the pool stays reconstructible.
         stmt = stmt.order_by(None).order_by(func.random())
-    return [item.id for item in db.scalars(stmt.limit(limit))]
+    return list(db.scalars(stmt.with_only_columns(LearningItem.id).limit(limit)))

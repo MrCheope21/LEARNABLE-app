@@ -1,5 +1,5 @@
 import createClient, { type Middleware } from "openapi-fetch";
-import { en, type MessageKey } from "../i18n/messages/en";
+import type { MessageKey } from "../i18n/messages/en";
 import type { components, paths } from "./schema";
 
 /** Every API model, generated from the backend's OpenAPI schema (npm run gen:api). */
@@ -130,11 +130,9 @@ function handle<T>(response: Response, data: T | undefined, error: unknown): T {
 
 export type Translator = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
-const english: Translator = (key) => en[key];
-
 /** Text safe to show a user: our own wording for known errors, never a raw payload. `t` is the
- * interface language's translator (components pass theirs); without it, English. */
-export function userMessage(error: unknown, t: Translator = english): string {
+ * interface language's translator (useI18n). */
+export function userMessage(error: unknown, t: Translator): string {
   if (!(error instanceof ApiError)) return t("error.generic");
   switch (error.errorType) {
     case "transport":

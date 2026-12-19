@@ -1,9 +1,9 @@
+import { dashboardKey } from "../../api/queryKeys";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { HelpTip } from "../../components/HelpTip";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { courses } from "../../api/endpoints";
-import { dashboardKey } from "../../app/AppShell";
 import { ErrorBanner } from "../../components/QueryState";
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../i18n";

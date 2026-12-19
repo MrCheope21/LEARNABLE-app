@@ -1,18 +1,17 @@
+import { dashboardKey, meKey } from "../../api/queryKeys";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import * as offlineStore from "../offline/store";
 import { Link } from "react-router-dom";
 import type { Schemas } from "../../api/client";
 import { auth, dashboard } from "../../api/endpoints";
-import { dashboardKey, meKey } from "../../app/AppShell";
 import { Icon } from "../../components/Icon";
 import { QueryState } from "../../components/QueryState";
 import { useI18n } from "../../i18n";
 import { CourseCover, ReviewButton } from "../courses/CourseParts";
-import { studyLink } from "../study/StudyPage";
+import { studyLink } from "../study/studyLink";
 
 /** Progress per course (GET /home, per-course review load and mastery estimate). */
-export const homeKey = ["home"] as const;
 
 /**
  * Review: scheduled review first, per course, with the same due counts as the dashboard.

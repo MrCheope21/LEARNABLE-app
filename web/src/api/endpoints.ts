@@ -302,12 +302,6 @@ export const study = {
         body,
       }),
     ),
-  get: (sessionId: Id) =>
-    call(
-      api.GET("/api/v1/review-sessions/{session_id}", {
-        params: { path: { session_id: sessionId } },
-      }),
-    ),
   hint: (sessionId: Id) =>
     call(
       api.POST("/api/v1/review-sessions/{session_id}/hint", {

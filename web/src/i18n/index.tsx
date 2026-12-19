@@ -1,8 +1,9 @@
+import { meKey } from "../api/queryKeys";
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { auth } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
-import { en, type MessageKey, type Messages } from "./messages/en";
+import type { MessageKey, Messages } from "./messages/en";
 
 /** The interface languages, each named in its own language. Codes match the API's. */
 export const LANGUAGES = [
@@ -18,10 +19,10 @@ export const LANGUAGES = [
 ] as const;
 export type Language = (typeof LANGUAGES)[number]["code"];
 
-// English ships with the app; every other language is fetched when it is first needed, so a
-// phone downloads one catalog instead of nine.
-const CATALOGS: Partial<Record<Language, Messages>> = { en };
-const LOADERS: Record<Exclude<Language, "en">, () => Promise<Messages>> = {
+// Every language is fetched when it is first needed, so a phone downloads one catalog of nine.
+const CATALOGS: Partial<Record<Language, Messages>> = {};
+const LOADERS: Record<Language, () => Promise<Messages>> = {
+  en: () => import("./messages/en").then((m) => m.en),
   it: () => import("./messages/it").then((m) => m.it),
   es: () => import("./messages/es").then((m) => m.es),
   fr: () => import("./messages/fr").then((m) => m.fr),
@@ -32,9 +33,9 @@ const LOADERS: Record<Exclude<Language, "en">, () => Promise<Messages>> = {
   hi: () => import("./messages/hi").then((m) => m.hi),
 };
 
-/** Fetches a language's texts (once). Until then its texts show in English. */
+/** Fetches a language's texts (once). Until then they show in a language already fetched. */
 export async function loadCatalog(language: Language): Promise<void> {
-  if (language === "en" || CATALOGS[language]) return;
+  if (CATALOGS[language]) return;
   CATALOGS[language] = await LOADERS[language]();
 }
 
@@ -65,7 +66,8 @@ export function detectLanguage(): Language {
 }
 
 export function translate(language: Language, key: MessageKey, vars?: Record<string, string | number>): string {
-  const text = CATALOGS[language]?.[key] ?? en[key];
+  const catalog = CATALOGS[language] ?? CATALOGS.en ?? Object.values(CATALOGS)[0];
+  const text: string = catalog?.[key] ?? key;
   return vars ? text.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match)) : text;
 }
 
@@ -90,8 +92,7 @@ const I18nContext = createContext<I18n>({
  */
 export function I18nProvider({ children }: { children: ReactNode }) {
   const { isSignedIn } = useAuth();
-  // Same key as AppShell's meKey (not imported: AppShell depends on this module).
-  const me = useQuery({ queryKey: ["me"], queryFn: auth.me, enabled: isSignedIn, retry: false });
+  const me = useQuery({ queryKey: meKey, queryFn: auth.me, enabled: isSignedIn, retry: false });
   const [local, setLocal] = useState<Language>(detectLanguage);
   const account = isSignedIn ? me.data?.language : undefined;
   const language: Language = isLanguage(account) ? account : local;
@@ -114,7 +115,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     let live = true;
     void loadCatalog(language).then(
       () => live && setLoaded((n) => n + 1),
-      () => undefined, // offline: English until the next visit
+      () => undefined, // offline: the language already there until the next visit
     );
     return () => {
       live = false;

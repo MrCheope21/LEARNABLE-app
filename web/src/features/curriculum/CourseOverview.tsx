@@ -1,3 +1,4 @@
+import { courseProgressKey, outlineKey } from "../../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -10,9 +11,9 @@ import { CurriculumBlock, MemoryBlock, ReviewLoadBlock } from "../../components/
 import { percent } from "../../components/labels";
 import { useI18n } from "../../i18n";
 import { CourseCover, LearnButton, Metric, ReviewButton } from "../courses/CourseParts";
-import { studyLink } from "../study/StudyPage";
+import { studyLink } from "../study/studyLink";
 import { MARKETPLACE_ANCHOR, MarketplacePanel } from "../marketplace/MarketplacePanel";
-import { courseProgressKey, outlineKey, refreshTitles } from "./CourseLayout";
+import { refreshTitles } from "./CourseLayout";
 
 export function CourseOverview() {
   const { t } = useI18n();

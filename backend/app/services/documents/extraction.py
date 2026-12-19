@@ -5,6 +5,7 @@ Every failure is raised as ExtractionError with a message that is safe to show t
 contains none of the document's content.
 """
 
+import gc
 import re
 import zipfile
 from collections.abc import Iterable, Iterator
@@ -40,7 +41,12 @@ __all__ = ["Block", "Extraction", "ExtractionError", "extract"]
 def extract(kind: DocumentKind, data: bytes, with_images: bool = False) -> Extraction:
     """`with_images` (question banks): also the pictures of a PDF, cut out where they sit."""
     if kind is DocumentKind.PDF:
-        return _extract_pdf(data, with_images)
+        try:
+            return _extract_pdf(data, with_images)
+        finally:
+            # The PDF libraries leave hundreds of MB of reference cycles, and the collector runs
+            # seldom (app/main.py): without this, two files in a row could fill the server.
+            gc.collect()
     if kind is DocumentKind.TEXT:
         return Extraction(_plain_blocks(_decode_text(data)), None, None)
     if kind is DocumentKind.MARKDOWN:

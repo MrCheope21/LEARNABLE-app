@@ -1,14 +1,16 @@
 /* Recallable service worker: makes the app installable and keeps it opening without a network.
  *
  * - Never touches /api or /health: answers, grades and schedules always come from the server.
- * - Pages (navigations): network first; without a network, the cached app shell opens and shows
+ * - Pages (navigations): network first, but a server that takes more than SHELL_WAIT_MS isn't waited
+ *   for: the cached app shell opens meanwhile. Without a network the shell opens too, and shows
  *   its own "you're offline" notice.
  * - Fingerprinted files under /assets/ never change: cache first.
  * - Everything else of ours (icons, manifest): network first, cache as a fallback.
  *
  * Bump VERSION to drop old caches after a change to this file.
  */
-const VERSION = "v2";
+const VERSION = "v3";
+const SHELL_WAIT_MS = 800;
 const CACHE = `learnable-${VERSION}`;
 const SHELL = ["/", "/manifest.json", "/favicon.svg", "/icons/icon-192.png"];
 
@@ -30,6 +32,19 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+/** Keeps a page as the shell that opens without a network, once its own files are kept too: a
+ * shell whose files are gone would open blank. */
+async function keepShell(response) {
+  if (!(response.headers.get("content-type") || "").includes("text/html")) return;
+  const html = await response.clone().text();
+  const files = [...new Set(html.match(/\/assets\/[^"']+/g) || [])];
+  const cache = await caches.open(CACHE);
+  const missing = [];
+  for (const file of files) if (!(await cache.match(file))) missing.push(file);
+  await cache.addAll(missing);
+  await cache.put("/", response);
+}
+
 function put(request, response) {
   if (response && response.ok && response.type === "basic") {
     const copy = response.clone();
@@ -45,15 +60,22 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api") || url.pathname === "/health" || url.pathname === "/sw.js") return;
 
-  if (request.mode === "navigate") {
+  // A file opened in its own tab (a picture of the guide) is a navigation too, but not the app.
+  const isFile = /\.[a-z0-9]+$/i.test(url.pathname);
+  if (request.mode === "navigate" && !isFile) {
+    let kept = Promise.resolve();
+    const fresh = fetch(request).then((response) => {
+      // Every route is the same single page: the latest copy is kept under "/".
+      if (response.ok) kept = keepShell(response.clone());
+      return response;
+    });
+    const shell = () => caches.match("/");
+    const slow = new Promise((resolve) => setTimeout(resolve, SHELL_WAIT_MS)).then(shell);
+    event.waitUntil(fresh.then(() => kept).catch(() => undefined)); // renewed even if it came late
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          // Every route is the same single page: keep the latest copy under "/".
-          if (response.ok) put(new Request("/"), response.clone());
-          return response;
-        })
-        .catch(() => caches.match("/").then((cached) => cached || Response.error())),
+      Promise.race([fresh, slow])
+        .then((response) => response || fresh)
+        .catch(() => shell().then((cached) => cached || Response.error())),
     );
     return;
   }

@@ -1,7 +1,7 @@
+import { inboxKey } from "../../api/queryKeys";
 import { useQuery } from "@tanstack/react-query";
 import { notifications } from "../../api/endpoints";
 
-export const inboxKey = ["inbox"] as const;
 
 /** The counts behind the badges (unread notifications, unread messages, friend requests),
  * checked again every half minute and whenever the window gets the focus back. */

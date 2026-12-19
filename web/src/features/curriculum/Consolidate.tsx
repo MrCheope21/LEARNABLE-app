@@ -1,12 +1,11 @@
+import { consolidationKey, outlineKey } from "../../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HelpTip } from "../../components/HelpTip";
 import { Link, useNavigate } from "react-router-dom";
 import { concepts, courses } from "../../api/endpoints";
 import { ErrorBanner } from "../../components/QueryState";
 import { useI18n } from "../../i18n";
-import { outlineKey } from "./CourseLayout";
 
-export const consolidationKey = (conceptId: string) => ["consolidation", conceptId] as const;
 
 /**
  * "I have studied this concept" (docs/SCHEDULING.md §4a). Opening or activating a concept

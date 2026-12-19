@@ -157,6 +157,12 @@ class SessionCard(BaseModel):
     card: Card | None
 
 
+class SessionStarted(SessionRead):
+    """A session just created, with its first card: the app shows it without asking again."""
+
+    first: SessionCard | None = None
+
+
 class AnswerCreate(InputModel):
     question_formulation_id: UUID
     # Required for a text question; an optional note beside a drawing.

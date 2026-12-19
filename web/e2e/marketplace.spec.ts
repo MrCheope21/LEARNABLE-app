@@ -53,7 +53,8 @@ test("an author publishes a course and another user adds it to their courses", a
   await authorPage.getByRole("button", { name: "Publish", exact: true }).click();
   await expect(authorPage.getByText("Published!", { exact: false })).toBeVisible();
 
-  // The buyer finds it under Law and sees its page, without its questions.
+  // The buyer finds it under Law and sees its page: the first chapter is the free sample, to
+  // read only.
   const page = await (await browser.newContext()).newPage();
   await signIn(page, buyer);
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Marketplace" }).click();
@@ -62,7 +63,9 @@ test("an author publishes a course and another user adds it to their courses", a
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(page.getByText("Definire l'imprenditore")).toBeVisible();
   await expect(page.getByText("1 question", { exact: true })).toBeVisible();
-  await expect(page.getByText("Chi è imprenditore ai sensi")).toHaveCount(0);
+  const sample = page.getByRole("region", { name: "Free sample" });
+  await expect(sample.getByText("Chi è imprenditore ai sensi")).toBeVisible();
+  await expect(sample.getByRole("button")).toHaveCount(0);
 
   await page.getByRole("button", { name: /Add to my courses/ }).click();
   await expect(page.getByRole("heading", { name: "From the marketplace" })).toBeVisible();

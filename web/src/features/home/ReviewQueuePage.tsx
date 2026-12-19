@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Schemas } from "../../api/client";
 import { courses, study } from "../../api/endpoints";
@@ -7,7 +7,7 @@ import { Icon } from "../../components/Icon";
 import { QueryState } from "../../components/QueryState";
 import { useI18n } from "../../i18n";
 import { groupQueue } from "../study/QueuePanel";
-import { studyLink } from "../study/StudyPage";
+import { studyLink } from "../study/studyLink";
 
 type Item = Schemas["QueueItem"];
 type Filter = "all" | "hard" | "late";
@@ -26,27 +26,33 @@ export function ReviewQueuePage() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
 
+  // The list follows the search box a moment later, so typing never waits for a long list.
+  const listed = useDeferredValue(search);
   const shown = useMemo(() => {
     const items = queue.data?.items ?? [];
-    const needle = search.trim().toLowerCase();
+    const needle = listed.trim().toLowerCase();
     return items.filter(
       (item) =>
         (filter === "all" || (filter === "hard" ? item.marked_hard : item.overdue_days >= 1)) &&
         (!needle || `${item.question} ${item.concept_title}`.toLowerCase().includes(needle)),
     );
-  }, [queue.data, search, filter]);
+  }, [queue.data, listed, filter]);
+  const groups = useMemo(() => groupQueue(shown), [shown]);
 
-  const toggle = (ids: string[], on: boolean) =>
-    setPicked((current) => {
-      const next = new Set(current);
-      for (const id of ids) {
-        if (on) next.add(id);
-        else next.delete(id);
-      }
-      return next;
-    });
+  const toggle = useCallback(
+    (ids: string[], on: boolean) =>
+      setPicked((current) => {
+        const next = new Set(current);
+        for (const id of ids) {
+          if (on) next.add(id);
+          else next.delete(id);
+        }
+        return next;
+      }),
+    [],
+  );
 
-  const order = new Map((queue.data?.items ?? []).map((item, index) => [item.learning_item_id, index + 1]));
+  const order = useMemo(() => new Map(queue.data?.items.map((item, index) => [item.learning_item_id, index + 1])), [queue.data]);
   const chosen = (queue.data?.items ?? []).filter((item) => picked.has(item.learning_item_id));
   const total = queue.data?.total ?? 0;
 
@@ -92,7 +98,7 @@ export function ReviewQueuePage() {
                 <p className="state">{t("rq.noMatch")}</p>
               ) : (
                 <div className="queue-groups wide">
-                  {groupQueue(shown).map((chapter) => (
+                  {groups.map((chapter) => (
                     <section key={chapter.chapter} className="card">
                       <GroupHeader
                         level={2}
@@ -160,7 +166,8 @@ function GroupHeader({ level, title, items, picked, onToggle }: { level: 2 | 3; 
   );
 }
 
-function QuestionRow({ item, number, checked, onToggle }: { item: Item; number: number; checked: boolean; onToggle: (ids: string[], on: boolean) => void }) {
+/** Redrawn only when its own tick changes: the queue may hold a thousand questions. */
+const QuestionRow = memo(function QuestionRow({ item, number, checked, onToggle }: { item: Item; number: number; checked: boolean; onToggle: (ids: string[], on: boolean) => void }) {
   const { t } = useI18n();
   const late = item.overdue_days >= 1 ? t(item.overdue_days === 1 ? "rq.late.one" : "rq.late.other", { n: item.overdue_days }) : t("rq.dueToday");
   return (
@@ -179,4 +186,4 @@ function QuestionRow({ item, number, checked, onToggle }: { item: Item; number: 
       </label>
     </li>
   );
-}
+});

@@ -11,10 +11,11 @@ schedule. A Course has at most a few thousand items: a handful of queries, aggre
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, timezone
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.db.types import utc_now
 from app.models.course import Chapter, Concept, Course, Topic
@@ -60,20 +61,11 @@ def course_progress(
         select(Concept)
         .where(Concept.course_id == course_id)
         .order_by(Concept.order, Concept.created_at)
+        .options(load_only(Concept.topic_id, Concept.title, Concept.study_state))
     ).all()
-    trained = (
-        db.execute(
-            select(LearningItem, ReviewState)
-            .join(ReviewState, ReviewState.learning_item_id == LearningItem.id)
-            .where(LearningItem.course_id == course_id, LearningItem.in_training.is_(True))
-        )
-        .tuples()
-        .all()
-    )
-
-    items_by_concept: dict[uuid.UUID, list[ReviewState]] = defaultdict(list)
-    for item, state in trained:
-        items_by_concept[item.concept_id].append(state)
+    memory: dict[uuid.UUID, _Memory] = defaultdict(_Memory)
+    for concept_id, state in _trained_states(db, course_id):
+        memory[concept_id].add(state)
     misconceptions = _misconceptions(db, course_id)
 
     concepts_by_topic: dict[uuid.UUID, list[Concept]] = defaultdict(list)
@@ -83,40 +75,44 @@ def course_progress(
     for topic in topics:
         topics_by_chapter[topic.chapter_id].append(topic)
 
-    def states_of(concept_list: Iterable[Concept]) -> list[ReviewState]:
-        return [s for c in concept_list for s in items_by_concept[c.id]]
-
     chapter_nodes = []
+    course_memory = _Memory()
     for chapter in chapters:
         topic_nodes = []
         chapter_concepts: list[Concept] = []
+        chapter_memory = _Memory()
         for topic in topics_by_chapter[chapter.id]:
             topic_concepts = concepts_by_topic[topic.id]
             chapter_concepts.extend(topic_concepts)
+            topic_memory = _Memory()
+            for c in topic_concepts:
+                topic_memory.merge(memory[c.id])
+            chapter_memory.merge(topic_memory)
             topic_nodes.append(
                 TopicProgress(
                     id=topic.id,
                     title=topic.title,
                     curriculum=_curriculum(topic_concepts),
-                    memory=_memory(states_of(topic_concepts)),
+                    memory=topic_memory.read(),
                     concepts=[
                         ConceptProgress(
                             id=c.id,
                             title=c.title,
                             study_state=c.study_state,
-                            memory=_memory(items_by_concept[c.id]),
+                            memory=memory[c.id].read(),
                             misconceptions=misconceptions.get(c.id, []),
                         )
                         for c in topic_concepts
                     ],
                 )
             )
+        course_memory.merge(chapter_memory)
         chapter_nodes.append(
             ChapterProgress(
                 id=chapter.id,
                 title=chapter.title,
                 curriculum=_curriculum(chapter_concepts),
-                memory=_memory(states_of(chapter_concepts)),
+                memory=chapter_memory.read(),
                 topics=topic_nodes,
             )
         )
@@ -125,7 +121,7 @@ def course_progress(
         course_id=course_id,
         exam=exam_plan(db, course, load.new_to_learn, utc_offset_minutes),
         curriculum=_curriculum(concepts),
-        memory=_memory([state for _, state in trained]),
+        memory=course_memory.read(),
         review_load=load,
         chapters=chapter_nodes,
     )
@@ -212,25 +208,17 @@ def _summed_horizons(per_course: list[list[PlannerHorizon]]) -> list[PlannerHori
 
 
 def _course_summary(db: Session, course: Course, utc_offset_minutes: int) -> CourseSummary:
-    active = db.scalars(
-        select(Concept).where(
-            Concept.course_id == course.id, Concept.study_state == StudyState.ACTIVE
-        )
-    ).all()
-    rows = (
-        db.execute(
-            select(LearningItem.concept_id, ReviewState)
-            .join(ReviewState, ReviewState.learning_item_id == LearningItem.id)
-            .where(LearningItem.course_id == course.id, LearningItem.in_training.is_(True))
-        )
-        .tuples()
-        .all()
-    )
-    titles = {
-        c.id: c.title for c in db.scalars(select(Concept).where(Concept.course_id == course.id))
-    }
+    titles: dict[uuid.UUID, str] = {}
+    active = 0
+    for concept_id, title, study_state in db.execute(
+        select(Concept.id, Concept.title, Concept.study_state).where(Concept.course_id == course.id)
+    ).tuples():
+        titles[concept_id] = title
+        active += study_state is StudyState.ACTIVE
+    memory = _Memory()
     weakness: dict[uuid.UUID, tuple[int, int]] = {}
-    for concept_id, state in rows:
+    for concept_id, state in _trained_states(db, course.id):
+        memory.add(state)
         lapses, hard = weakness.get(concept_id, (0, 0))
         weakness[concept_id] = (lapses + state.lapse_count, hard + (1 if state.marked_hard else 0))
     weak = sorted(
@@ -241,8 +229,8 @@ def _course_summary(db: Session, course: Course, utc_offset_minutes: int) -> Cou
         course_id=course.id,
         title=course.title,
         review_load=_review_load(db, course.id, utc_offset_minutes),
-        active_concepts=len(active),
-        mastery=_memory([state for _, state in rows]).mastery,
+        active_concepts=active,
+        mastery=memory.read().mastery,
         weak_concepts=[
             WeakConcept(id=cid, title=titles.get(cid, ""), lapses=lapses, marked_hard=hard)
             for cid, lapses, hard in weak
@@ -271,20 +259,49 @@ def item_mastery(state: ReviewState) -> float:
     return policy_for(state).mastery_estimate(snapshot_of(state))
 
 
-def _memory(states: list[ReviewState]) -> MemoryProgress:
-    counts = dict.fromkeys(MemoryState, 0)
-    for state in states:
-        counts[state.state] += 1
-    return MemoryProgress(
-        items_trained=len(states),
-        new=counts[MemoryState.NEW],
-        learning=counts[MemoryState.LEARNING],
-        review=counts[MemoryState.REVIEW],
-        relearning=counts[MemoryState.RELEARNING],
-        mastered=counts[MemoryState.MASTERED],
-        marked_hard=sum(1 for s in states if s.marked_hard),
-        mastery=round(sum(item_mastery(s) for s in states) / len(states), 3) if states else None,
-    )
+def _trained_states(db: Session, course_id: uuid.UUID) -> Iterable[tuple[uuid.UUID, ReviewState]]:
+    """(concept id, memory state) of every item in training, without the items' own texts."""
+    return db.execute(
+        select(LearningItem.concept_id, ReviewState)
+        .join(ReviewState, ReviewState.learning_item_id == LearningItem.id)
+        .where(LearningItem.course_id == course_id, LearningItem.in_training.is_(True))
+    ).tuples()
+
+
+@dataclass
+class _Memory:
+    """Running totals of a group of items. Each item is read once, into its Concept; Topics,
+    Chapters and the Course add up the groups below them."""
+
+    items: int = 0
+    marked_hard: int = 0
+    mastery_sum: float = 0.0
+    counts: dict[MemoryState, int] = field(default_factory=lambda: dict.fromkeys(MemoryState, 0))
+
+    def add(self, state: ReviewState) -> None:
+        self.items += 1
+        self.marked_hard += state.marked_hard
+        self.mastery_sum += item_mastery(state)
+        self.counts[state.state] += 1
+
+    def merge(self, other: "_Memory") -> None:
+        self.items += other.items
+        self.marked_hard += other.marked_hard
+        self.mastery_sum += other.mastery_sum
+        for state, count in other.counts.items():
+            self.counts[state] += count
+
+    def read(self) -> MemoryProgress:
+        return MemoryProgress(
+            items_trained=self.items,
+            new=self.counts[MemoryState.NEW],
+            learning=self.counts[MemoryState.LEARNING],
+            review=self.counts[MemoryState.REVIEW],
+            relearning=self.counts[MemoryState.RELEARNING],
+            mastered=self.counts[MemoryState.MASTERED],
+            marked_hard=self.marked_hard,
+            mastery=round(self.mastery_sum / self.items, 3) if self.items else None,
+        )
 
 
 def _review_load(db: Session, course_id: uuid.UUID, utc_offset_minutes: int) -> ReviewLoad:

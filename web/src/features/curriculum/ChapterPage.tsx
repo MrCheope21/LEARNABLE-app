@@ -1,3 +1,4 @@
+import { courseProgressKey, outlineKey } from "../../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../../api/client";
@@ -9,7 +10,7 @@ import { QueryState } from "../../components/QueryState";
 import { SortableList } from "../../components/SortableList";
 import { CurriculumBlock, MemoryBlock } from "../../components/ProgressBlocks";
 import { MaterialPanel } from "../material/MaterialPanel";
-import { courseProgressKey, outlineKey, refreshTitles } from "./CourseLayout";
+import { refreshTitles } from "./CourseLayout";
 import { Breadcrumbs } from "./Consolidate";
 
 export function ChapterPage() {

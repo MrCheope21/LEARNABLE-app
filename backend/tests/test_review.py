@@ -10,7 +10,7 @@ import uuid
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select, update
 
 from app.ai.factory import get_ai_provider
 from app.ai.mock import MockAIProvider
@@ -730,3 +730,60 @@ def test_offline_review_pack_and_sync(client, course, db_session):
         "answered_at": (utc_now() - timedelta(hours=1)).isoformat(),
     }
     assert client.post(url, json=body, headers=headers).json() == {"applied": 0, "skipped": 1}
+
+
+# --- What the review loop keeps in memory, and what it must read again ---
+
+
+def test_the_memory_state_is_read_again_after_the_evaluation(client, course, engine, db_session):
+    """Another device may move the item while the model thinks: the answer is applied to the
+    state as it is then, not as it was when the answer was sent."""
+    headers, course_id, _, topic_id = course
+    it = item(client, headers, concept(client, headers, topic_id)["id"])
+    learn(client, headers, course_id)
+    make_due(db_session, it["id"])
+    session = start(client, headers, course_id, "SCHEDULED_REVIEW").json()
+
+    def evaluate(_request):
+        with engine.begin() as other_device:
+            other_device.execute(
+                update(ReviewState)
+                .where(ReviewState.learning_item_id == uuid.UUID(it["id"]))
+                .values(level=4)
+            )
+        return scripted(EvaluationClassification.CORRECT, 1.0)
+
+    use_provider(MockAIProvider(evaluation=evaluate))
+    result = answer(client, headers, session["id"], FULL).json()
+    assert (result["schedule"]["previous_level"], result["schedule"]["next_level"]) == (4, 5)
+
+
+def test_the_next_card_takes_few_queries(client, course, engine, db_session):
+    headers, course_id, _, topic_id = course
+    it = item(client, headers, concept(client, headers, topic_id)["id"])
+    learn(client, headers, course_id)
+    make_due(db_session, it["id"])
+    session = start(client, headers, course_id, "SCHEDULED_REVIEW").json()
+    db_session.expunge_all()
+    statements = []
+
+    def count(_conn, _cursor, statement, *_):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        assert card(client, headers, session["id"])["card"]["learning_item_id"] == it["id"]
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+    # Account, session, item with its questions, concept, pending answer, help used, session XP.
+    assert len(statements) <= 7, "\n".join(statements)
+
+
+def test_a_new_session_comes_with_its_first_card(client, course):
+    headers, course_id, _, topic_id = course
+    item(client, headers, concept(client, headers, topic_id)["id"])
+    session = start(client, headers, course_id).json()
+    first = session.pop("first")
+    assert first["card"] is not None
+    assert first == card(client, headers, session["id"])
+    assert first["session"] == session

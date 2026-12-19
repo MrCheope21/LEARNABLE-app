@@ -527,13 +527,6 @@ def checkout(
     return session.url
 
 
-def order_status(db: Session, buyer: User, order_id: uuid.UUID) -> str:
-    order = db.get(MarketplaceOrder, order_id)
-    if order is None or order.buyer_id != buyer.id:
-        raise NotFoundError("Order not found")
-    return order.status
-
-
 # --- What the provider tells us ---
 
 

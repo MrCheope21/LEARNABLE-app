@@ -3,7 +3,7 @@ import type { Schemas } from "../../api/client";
 import { Tooltip } from "../../components/Tooltip";
 import { useI18n } from "../../i18n";
 import type { Translator } from "../../api/client";
-import { studyLink } from "../study/StudyPage";
+import { studyLink } from "../study/studyLink";
 
 export type CourseCardData = Schemas["CourseCard"];
 

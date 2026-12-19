@@ -91,6 +91,40 @@ describe("study session", () => {
     expect(screen.getByLabelText("Your answer")).toHaveValue("Half-typed answer");
   });
 
+  it("asks for the next question while the result is read, and again after a new grade", async () => {
+    const user = userEvent.setup();
+    const next = /\/review-sessions\/[^/]+\/next$/;
+    const session = { ...fixtures.session, position: 1, total: 3 };
+    const card = (text: string) => ({
+      ...fixtures.card_learn,
+      session,
+      card: { ...fixtures.card_learn.card!, introduction: null, question: { id: `q-${text}`, text, question_type: "DEFINITION" } },
+    });
+    const { requests } = mockApi([
+      ["POST", /\/review-sessions$/, ok(session)],
+      ["GET", next, sequence(card("First?"), card("Second?"), card("After the new grade?"))],
+      ["POST", /\/review-sessions\/[^/]+\/answers$/, ok({ ...fixtures.answer_result, session })],
+      ["POST", /\/answers\/[^/]+\/override$/, ok({ ...fixtures.override, session })],
+    ]);
+    const asked = () => requests.filter((r) => r.method === "GET" && next.test(r.path)).length;
+    renderApp(`/study/${course}?intent=SCHEDULED_REVIEW`);
+
+    await user.type(await screen.findByLabelText("Your answer"), "Una risposta");
+    await user.click(screen.getByRole("button", { name: /Submit/ }));
+    await screen.findByText("Good");
+    await waitFor(() => expect(asked()).toBe(2));
+
+    // A new grade can change what comes next: the question fetched before it is dropped.
+    await user.click(screen.getByRole("button", { name: "Disagree with the grade?" }));
+    await user.click(screen.getByRole("button", { name: /^Hard/ }));
+    await screen.findByText("Graded by you");
+    await waitFor(() => expect(asked()).toBe(3));
+    await user.click(screen.getByRole("button", { name: /Continue/ }));
+    expect(await screen.findByText("After the new grade?")).toBeInTheDocument();
+    expect(screen.getByLabelText("Your answer")).toHaveValue("");
+    expect(asked()).toBe(3);
+  });
+
   it("shows nothing-to-study as an empty state, not an error", async () => {
     mockApi([["POST", /\/review-sessions$/, failWith(409, "conflict", "There is nothing to study")]]);
     renderApp(`/study/${course}?intent=SCHEDULED_REVIEW`);

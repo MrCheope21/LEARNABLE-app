@@ -111,6 +111,9 @@ esegui `sh deploy/google/backup-on-server.sh`.
 - Il sito non si apre: controlla che l'IP in DuckDNS sia quello della VM e che le porte
   80/443 siano consentite.
 - Memoria esaurita: `free -m`; lo swap da 2 GB è creato da `setup-vm.sh`.
+- Lenta alla prima apertura dopo una pausa: l'app è finita nello swap. `cat /proc/sys/vm/swappiness`
+  deve dire 10; se dice 60, una volta sola (serve sudo, quindi dall'SSH del browser):
+  `echo "vm.swappiness=10" | sudo tee /etc/sysctl.d/90-learnable.conf && sudo sysctl -p /etc/sysctl.d/90-learnable.conf`
 - Email di reset password: con `EMAIL_BACKEND=console` il link compare nei log del server
   (`docker compose ... logs backend`). Per l'invio vero serve un provider SMTP.
 

@@ -15,6 +15,7 @@ Before getting access, a listing shows its presentation and size only (schemas/m
 """
 
 import uuid
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import delete, func, or_, select
@@ -518,7 +519,7 @@ def browse(
     }[sort]
     listings = db.scalars(stmt.order_by(*order).limit(limit)).all()
     courses = _courses_with_access(db, user_id, [listing.id for listing in listings])
-    return [_summary(db, listing, courses.get(listing.id)) for listing in listings]
+    return _summaries(db, listings, courses)
 
 
 def detail(
@@ -538,7 +539,9 @@ def detail(
         .limit(10)
     ).all()
     return ListingDetail(
-        **_summary(db, listing, acquisition.course_id if acquisition else None).model_dump(),
+        **_summary(
+            listing, _author(db, listing), acquisition.course_id if acquisition else None
+        ).model_dump(),
         chapters=[
             ChapterSize(
                 title=chapter["title"],
@@ -623,7 +626,7 @@ def _related(db: Session, listing: MarketplaceListing) -> list[ListingSummary]:
         .order_by(same_subject.desc(), MarketplaceListing.acquisition_count.desc())
         .limit(RELATED_MAX)
     ).all()
-    return [_summary(db, row, None) for row in rows]
+    return _summaries(db, rows, {})
 
 
 def _visible_listing(db: Session, user_id: uuid.UUID, listing_id: uuid.UUID) -> MarketplaceListing:
@@ -1054,14 +1057,17 @@ PLATFORM_AUTHOR = "Learnable"
 
 
 def _author(db: Session, listing: MarketplaceListing) -> str:
-    user = db.get(User, listing.author_id)
+    return _author_name(db.get(User, listing.author_id))
+
+
+def _author_name(user: User | None) -> str:
     if user is not None and user.is_admin:
         return PLATFORM_AUTHOR
     return (user.display_name if user and user.display_name else None) or "A Recallable user"
 
 
 def _summary(
-    db: Session, listing: MarketplaceListing, course_id: uuid.UUID | None
+    listing: MarketplaceListing, author: str, course_id: uuid.UUID | None
 ) -> ListingSummary:
     return ListingSummary(
         id=listing.id,
@@ -1076,7 +1082,7 @@ def _summary(
         category=Category(listing.category),
         language=listing.language,
         tags=list(listing.tags),
-        author=_author(db, listing),
+        author=author,
         price_cents=listing.price_cents,
         currency=listing.currency,
         version=listing.version,
@@ -1092,9 +1098,23 @@ def _summary(
     )
 
 
+def _summaries(
+    db: Session,
+    listings: Sequence[MarketplaceListing],
+    courses: Mapping[uuid.UUID, uuid.UUID | None],
+) -> list[ListingSummary]:
+    """Many listings at once, their authors read in one query. `courses`: listing → the user's
+    course from it, where there is one."""
+    author_ids = {listing.author_id for listing in listings}
+    authors = {u.id: u for u in db.scalars(select(User).where(User.id.in_(author_ids)))}
+    return [
+        _summary(x, _author_name(authors.get(x.author_id)), courses.get(x.id)) for x in listings
+    ]
+
+
 def _mine(db: Session, listing: MarketplaceListing) -> MyListing:
     return MyListing(
-        **_summary(db, listing, None).model_dump(),
+        **_summary(listing, _author(db, listing), None).model_dump(),
         source_course_id=listing.source_course_id,
         preview_count=listing.preview_count,
     )

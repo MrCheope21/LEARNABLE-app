@@ -1,4 +1,5 @@
 import asyncio
+import gc
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
@@ -49,12 +50,23 @@ def _session_factory() -> sessionmaker[Session]:
     return factory
 
 
+def _tune_garbage_collector() -> None:
+    """A page of a large course builds tens of thousands of objects that all live until the
+    response is sent: with Python's defaults, up to a third of the request went into scanning
+    them, and the app's own modules, again and again. What is loaded at startup is set aside
+    for good, and collections run less often (they still run)."""
+    gc.collect()
+    gc.freeze()
+    gc.set_threshold(50_000, 20, 20)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # Validate configuration at startup so a missing/weak AUTH_SECRET stops the server
     # immediately, instead of surfacing as a 500 on the first authenticated request.
     settings = get_settings()
     configure_logging(settings.log_level)
+    _tune_garbage_collector()
     interval = settings.job_recovery_interval_seconds
     loops: list[asyncio.Task[None]] = []
     if interval:

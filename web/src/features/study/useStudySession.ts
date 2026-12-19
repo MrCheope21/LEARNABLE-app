@@ -1,8 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, userMessage, type Schemas } from "../../api/client";
 import { useI18n } from "../../i18n";
 import { study } from "../../api/endpoints";
 import { drafts } from "./drafts";
+import { questionImageKey } from "../../api/queryKeys";
+import { learningItems } from "../../api/endpoints";
 
 export type Card = Schemas["Card"];
 export type AnswerView = Schemas["AnswerResult"];
@@ -42,6 +45,11 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
   const [results, setResults] = useState<Record<string, AnswerView>>({});
   const sessionRef = useRef<Schemas["SessionRead"] | null>(null);
   const started = useRef(false);
+  // The card after the result on screen, asked for while the student reads the result. Dropped
+  // by anything that may change what comes next (a new grade, a repeat, a pick).
+  const ahead = useRef<Promise<Schemas["SessionCard"]> | null>(null);
+  const loading = useRef(false);
+  const queryClient = useQueryClient();
 
   const record = useCallback((result: AnswerView) => {
     const outcome = result.final_outcome;
@@ -50,13 +58,32 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
     // The session's XP so far comes back with every result.
     sessionRef.current = result.session;
     setSession(result.session);
-  }, []);
+    const { id, position, total } = result.session;
+    // Not after the last question: asking for the next one is what closes the session.
+    if (!outcome || result.needs_self_grade || result.needs_repeat || position >= total) return;
+    const next = study.next(id);
+    ahead.current = next;
+    next.then(
+      ({ card }) => {
+        if (!card?.question_image) return;
+        const itemId = card.learning_item_id;
+        void queryClient.prefetchQuery({ queryKey: questionImageKey(itemId), queryFn: () => learningItems.questionImage(itemId), staleTime: Infinity });
+      },
+      () => {
+        if (ahead.current === next) ahead.current = null; // asked again on "Continue"
+      },
+    );
+  }, [queryClient]);
 
-  const loadNext = useCallback(async () => {
+  /** Shows the session's next card. `given`: the card, when the server has just sent it. */
+  const loadNext = useCallback(async (given?: Schemas["SessionCard"]) => {
     const current = sessionRef.current;
-    if (!current) return;
+    if (!current || loading.current) return; // "Continue" pressed twice
+    loading.current = true;
+    const asked = given ? null : ahead.current;
+    ahead.current = null;
     try {
-      const next = await study.next(current.id);
+      const next = given ?? (await (asked ?? study.next(current.id)));
       sessionRef.current = next.session;
       setSession(next.session);
       const card = next.card;
@@ -80,23 +107,27 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
       setPhase(card.introduction ? { kind: "introduction", card } : { kind: "answering", card });
     } catch (e) {
       setPhase({ kind: "failed", message: userMessage(e, t) });
+    } finally {
+      loading.current = false;
     }
   }, [t]);
 
   const start = useCallback(async () => {
     setPhase({ kind: "starting" });
+    let first: Schemas["SessionCard"];
     try {
       // A stored session (e.g. an unfinished consolidation batch) is resumed, never recreated.
-      const created = resumeId ? await study.get(resumeId) : await study.start(courseId, request);
-      sessionRef.current = created;
-      setSession(created);
+      // Either way the session arrives together with its card.
+      const created = resumeId ? null : await study.start(courseId, request);
+      first = created ? (created.first ?? (await study.next(created.id))) : await study.next(resumeId!);
+      sessionRef.current = first.session;
     } catch (e) {
       // The only conflict when starting: nothing qualifies right now (docs/API.md empty_pool).
       if (e instanceof ApiError && e.status === 409) setPhase({ kind: "empty" });
       else setPhase({ kind: "failed", message: userMessage(e, t) });
       return;
     }
-    await loadNext();
+    await loadNext(first);
   }, [courseId, request, resumeId, loadNext, t]);
 
   useEffect(() => {
@@ -176,6 +207,7 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
       if (phase.kind !== "result") return;
       setWorking(true);
       setError(null);
+      ahead.current = null;
       try {
         const updated = await action(phase.result);
         record(updated);
@@ -248,8 +280,7 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
     if (!current) return;
     setWorking(true);
     try {
-      await study.skip(current.id);
-      await loadNext();
+      await loadNext(await study.skip(current.id));
     } catch (e) {
       setError(e);
     } finally {
@@ -265,8 +296,7 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
       setWorking(true);
       setError(null);
       try {
-        await study.pick(current.id, learningItemId);
-        await loadNext();
+        await loadNext(await study.pick(current.id, learningItemId));
       } catch (e) {
         setError(e);
       } finally {
@@ -316,3 +346,5 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
     end,
   };
 }
+
+export type Session = ReturnType<typeof useStudySession>;

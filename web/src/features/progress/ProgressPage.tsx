@@ -1,3 +1,4 @@
+import { homeKey } from "../../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { courses, progress } from "../../api/endpoints";
@@ -8,7 +9,6 @@ import type { Schemas } from "../../api/client";
 import { studyMinutes } from "../../components/labels";
 import { useLabels } from "../../components/useLabels";
 import { useI18n } from "../../i18n";
-import { homeKey } from "../home/HomePage";
 
 /**
  * Progress for one Course at a time: curriculum progress and memory progress side by side,

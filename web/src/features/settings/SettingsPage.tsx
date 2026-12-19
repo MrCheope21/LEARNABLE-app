@@ -1,9 +1,10 @@
+import { dashboardKey, meKey } from "../../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import type { Schemas } from "../../api/client";
 import { auth, community, push } from "../../api/endpoints";
-import { dashboardKey, meKey, TimezoneForm } from "../../app/AppShell";
+import { TimezoneForm } from "../../app/AppShell";
 import { useAuth } from "../../auth/AuthContext";
 import { ChangePasswordForm } from "../../auth/PasswordPages";
 import { ErrorBanner, QueryState } from "../../components/QueryState";

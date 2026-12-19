@@ -1,16 +1,17 @@
+import { dashboardKey, meKey } from "../../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HelpTip } from "../../components/HelpTip";
 import { QuickStart } from "../help/QuickStart";
 import { Link } from "react-router-dom";
 import type { Schemas } from "../../api/client";
 import { auth, dashboard, deviceTimezone } from "../../api/endpoints";
-import { dashboardKey, FlameIcon, meKey, XpIcon } from "../../app/AppShell";
+import { FlameIcon, XpIcon } from "../../app/AppShell";
 import { Icon } from "../../components/Icon";
 import { ErrorBanner, QueryState } from "../../components/QueryState";
 import { useI18n } from "../../i18n";
 import type { Translator } from "../../api/client";
 import { studyMinutes } from "../../components/labels";
-import { studyLink } from "../study/StudyPage";
+import { studyLink } from "../study/studyLink";
 import { CourseLibrary } from "./CourseLibrary";
 import { ActivityWidget, ExperienceWidget, GoalWidget, PlannerWidget, StreakWidget } from "./Widgets";
 

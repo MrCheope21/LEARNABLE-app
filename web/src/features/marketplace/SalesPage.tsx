@@ -1,7 +1,7 @@
+import { meKey } from "../../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { auth, payments } from "../../api/endpoints";
-import { meKey } from "../../app/AppShell";
 import { Icon } from "../../components/Icon";
 import { ErrorBanner, QueryState } from "../../components/QueryState";
 import { dateTime } from "../../components/labels";

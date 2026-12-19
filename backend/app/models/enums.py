@@ -74,7 +74,6 @@ class LearningItemRole(StrEnum):
 # questions that are neither central nor pointless.
 PRIORITY_ESSENTIAL, PRIORITY_IMPORTANT, PRIORITY_EXTRA = 1, 2, 3
 PRIORITY_ACCESSORY, PRIORITY_IN_DEPTH = 4, 5
-PRIORITY_MAX = PRIORITY_IN_DEPTH
 
 
 def default_priority(role: "LearningItemRole") -> int:

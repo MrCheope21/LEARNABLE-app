@@ -1,6 +1,7 @@
 """Learning Items and their questions (docs/PROJECT_SPEC.md §24-29, §56)."""
 
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Response, UploadFile, status
 from pydantic import BaseModel
@@ -186,7 +187,7 @@ def list_learning_item_sources(
 @router.get("/courses/{course_id}/learning-items", response_model=list[LearningItemRead])
 def list_course_items(
     course_id: uuid.UUID, db: Session = DB, user: User = CurrentUser
-) -> list[LearningItem]:
+) -> list[dict[str, Any]]:
     """Every Learning Item of the Course with its questions, in course order."""
     return manage.list_course_items(db, user.id, course_id)
 

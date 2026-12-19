@@ -1527,7 +1527,8 @@ export interface paths {
         put?: never;
         /**
          * Create Session
-         * @description Builds the pool now and stores it (409 `empty_pool` when nothing qualifies).
+         * @description Builds the pool now and stores it (409 `empty_pool` when nothing qualifies). `first`:
+         *     what GET /review-sessions/{id}/next would return.
          */
         post: operations["create_session_api_v1_courses__course_id__review_sessions_post"];
         delete?: never;
@@ -5739,6 +5740,46 @@ export interface components {
              */
             xp_earned: number;
         };
+        /**
+         * SessionStarted
+         * @description A session just created, with its first card: the app shows it without asking again.
+         */
+        SessionStarted: {
+            /** Affects Schedule */
+            affects_schedule: boolean;
+            /** Chapter Id */
+            chapter_id: string | null;
+            /** Concept Ids */
+            concept_ids?: string[] | null;
+            /**
+             * Course Id
+             * Format: uuid
+             */
+            course_id: string;
+            /** Ended At */
+            ended_at: string | null;
+            first?: components["schemas"]["SessionCard"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            intent: components["schemas"]["SessionIntent"];
+            /** Position */
+            position: number;
+            selection_mode: components["schemas"]["SelectionMode"];
+            /** Started At */
+            started_at: string;
+            /** Topic Id */
+            topic_id: string | null;
+            /** Total */
+            total: number;
+            /**
+             * Xp Earned
+             * @default 0
+             */
+            xp_earned: number;
+        };
         /** Streak */
         Streak: {
             /** Current */
@@ -9134,7 +9175,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionRead"];
+                    "application/json": components["schemas"]["SessionStarted"];
                 };
             };
             /** @description Validation Error */

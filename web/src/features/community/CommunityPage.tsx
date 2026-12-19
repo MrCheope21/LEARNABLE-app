@@ -1,9 +1,9 @@
+import { meKey } from "../../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { Link, NavLink, useParams } from "react-router-dom";
 import { community, courses, type Period, type Scope } from "../../api/endpoints";
 import type { Schemas } from "../../api/client";
-import { meKey } from "../../app/AppShell";
 import { auth } from "../../api/endpoints";
 import { Icon } from "../../components/Icon";
 import { ErrorBanner, QueryState } from "../../components/QueryState";

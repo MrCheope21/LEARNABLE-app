@@ -278,7 +278,7 @@ def test_answers_count_on_the_users_local_day(client, learner, db_session, monke
     headers, _, topic_id = learner
     client.patch("/api/v1/auth/me", json={"timezone": "Europe/Rome"}, headers=headers)
     late_evening_utc = datetime(2026, 1, 10, 23, 30, tzinfo=UTC)
-    monkeypatch.setattr("app.services.review.service.utc_now", lambda: late_evening_utc)
+    monkeypatch.setattr("app.services.review.grading.utc_now", lambda: late_evening_utc)
     c = concept(client, headers, topic_id)
     item(client, headers, c["id"])
     consolidate(client, headers, c["id"], rounds=1)

@@ -1,3 +1,4 @@
+import { courseProgressKey, outlineKey } from "../../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -6,7 +7,6 @@ import { curriculum } from "../../api/endpoints";
 import { ErrorBanner, QueryState } from "../../components/QueryState";
 import { useLabels } from "../../components/useLabels";
 import { useI18n } from "../../i18n";
-import { courseProgressKey, outlineKey } from "./CourseLayout";
 import {
   applyBody,
   blankConcept,

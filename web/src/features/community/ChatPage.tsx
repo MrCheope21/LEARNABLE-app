@@ -1,3 +1,4 @@
+import { inboxKey } from "../../api/queryKeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -7,7 +8,6 @@ import { Icon } from "../../components/Icon";
 import { ErrorBanner, QueryState } from "../../components/QueryState";
 import { ReportButton } from "../../components/ReportButton";
 import { useI18n } from "../../i18n";
-import { inboxKey } from "../notifications/useInbox";
 
 const CHATS_KEY = ["chats"] as const;
 const MAX_LENGTH = 2000;

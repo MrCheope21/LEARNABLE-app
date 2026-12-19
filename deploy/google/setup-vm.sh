@@ -12,6 +12,11 @@ if [ ! -f /swapfile ]; then
   echo "/swapfile none swap sw 0 0" | sudo tee -a /etc/fstab >/dev/null
 fi
 
+# Swap is for builds and large PDFs, not for an idle app: with the default (60) more than half of
+# the app ended up on the slow disk, and whoever opened it next waited for it to come back.
+echo "vm.swappiness=10" | sudo tee /etc/sysctl.d/90-learnable.conf >/dev/null
+sudo sysctl -q -p /etc/sysctl.d/90-learnable.conf
+
 if ! command -v docker >/dev/null; then
   curl -fsSL https://get.docker.com | sudo sh
   sudo usermod -aG docker "$USER"
