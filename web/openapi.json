@@ -966,6 +966,38 @@
         "title": "Body_set_reference_drawing_api_v1_learning_items__item_id__reference_drawing_put",
         "type": "object"
       },
+      "Body_transcribe_api_v1_dictation_post": {
+        "properties": {
+          "context": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Context",
+            "type": "string"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_transcribe_api_v1_dictation_post",
+        "type": "object"
+      },
       "Body_upload_document_api_v1_courses__course_id__documents_post": {
         "properties": {
           "chapter_id": {
@@ -2899,6 +2931,24 @@
           "activity"
         ],
         "title": "Dashboard",
+        "type": "object"
+      },
+      "DictationStatus": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "max_seconds": {
+            "title": "Max Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "max_seconds"
+        ],
+        "title": "DictationStatus",
         "type": "object"
       },
       "DiscountCreate": {
@@ -8355,6 +8405,19 @@
           }
         },
         "title": "TopicUpdate",
+        "type": "object"
+      },
+      "Transcript": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Transcript",
         "type": "object"
       },
       "UpdateRead": {
@@ -14045,6 +14108,77 @@
         "summary": "Dashboard",
         "tags": [
           "dashboard"
+        ]
+      }
+    },
+    "/api/v1/dictation": {
+      "get": {
+        "operationId": "dictation_status_api_v1_dictation_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictationStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dictation Status",
+        "tags": [
+          "dictation"
+        ]
+      },
+      "post": {
+        "description": "The words of a recording (16 kHz mono 16-bit WAV). The recording isn't kept.",
+        "operationId": "transcribe_api_v1_dictation_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_transcribe_api_v1_dictation_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transcript"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Transcribe",
+        "tags": [
+          "dictation"
         ]
       }
     },

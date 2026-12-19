@@ -53,7 +53,8 @@ class Invitation(Base):
 
 class AiUsage(Base):
     """How many AI-backed requests an account made on a UTC day, per kind ("evaluation" or
-    "generation"). The daily limits (app/services/quota.py) read it; it survives restarts."""
+    "generation"); for "dictation", the seconds transcribed. The daily limits
+    (app/services/quota.py) read it; it survives restarts."""
 
     __tablename__ = "ai_usage"
     __table_args__ = (UniqueConstraint("user_id", "day", "kind"),)

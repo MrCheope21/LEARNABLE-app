@@ -541,3 +541,15 @@ export const admin = {
   resolveReport: (id: Id) => call(api.POST("/api/v1/admin/reports/{report_id}/resolve", { params: { path: { report_id: id } } })),
   reopenReport: (id: Id) => call(api.POST("/api/v1/admin/reports/{report_id}/reopen", { params: { path: { report_id: id } } })),
 };
+
+export const dictation = {
+  /** Whether the server transcribes dictated answers for this account right now. */
+  status: () => call(api.GET("/api/v1/dictation")),
+  transcribe: (recording: Blob, language: string, context: string) => {
+    const form = new FormData();
+    form.append("file", recording, "answer.wav");
+    if (/^[a-z]{2}$/.test(language)) form.append("language", language);
+    form.append("context", context.slice(0, 1000));
+    return rawRequest<Schemas["Transcript"]>("/api/v1/dictation", { method: "POST", body: form });
+  },
+};

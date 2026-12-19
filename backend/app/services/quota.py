@@ -26,6 +26,9 @@ from app.models.user import User
 
 EVALUATION = "evaluation"
 GENERATION = "generation"
+# Counted in seconds of audio, not requests, and against its own limits: it uses another
+# provider's allowance (app/services/dictation.py).
+DICTATION = "dictation"
 
 
 def today() -> date:
@@ -54,9 +57,45 @@ def used_today(db: Session, user_id: uuid.UUID, kind: str) -> int:
 
 def total_today(db: Session) -> int:
     return (
-        db.scalar(select(func.coalesce(func.sum(AiUsage.count), 0)).where(AiUsage.day == today()))
+        db.scalar(
+            select(func.coalesce(func.sum(AiUsage.count), 0)).where(
+                AiUsage.day == today(), AiUsage.kind != DICTATION
+            )
+        )
         or 0
     )
+
+
+def dictation_seconds_left(db: Session, user: User) -> int:
+    """Seconds of dictation the account can still use today: its own allowance (administrators
+    have none) and what is left of everyone's."""
+    settings = get_settings()
+    everyone = (
+        db.scalar(
+            select(func.coalesce(func.sum(AiUsage.count), 0)).where(
+                AiUsage.day == today(), AiUsage.kind == DICTATION
+            )
+        )
+        or 0
+    )
+    left = settings.dictation_shared_daily_minutes * 60 - int(everyone)
+    if not user.is_admin:
+        left = min(left, settings.dictation_daily_minutes * 60 - used_today(db, user.id, DICTATION))
+    return max(0, left)
+
+
+def add_dictation(db: Session, user: User, seconds: int) -> None:
+    """Counts transcribed seconds (negative gives back what a failed call reserved)."""
+    row = db.scalar(
+        select(AiUsage).where(
+            AiUsage.user_id == user.id, AiUsage.day == today(), AiUsage.kind == DICTATION
+        )
+    )
+    if row is None:
+        row = AiUsage(user_id=user.id, day=today(), kind=DICTATION, count=0)
+        db.add(row)
+    row.count = max(0, row.count + seconds)
+    db.commit()
 
 
 def charge(db: Session, user: User, kind: str) -> None:

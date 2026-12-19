@@ -1653,6 +1653,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dictation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dictation Status */
+        get: operations["dictation_status_api_v1_dictation_get"];
+        put?: never;
+        /**
+         * Transcribe
+         * @description The words of a recording (16 kHz mono 16-bit WAV). The recording isn't kept.
+         */
+        post: operations["transcribe_api_v1_dictation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_id}": {
         parameters: {
             query?: never;
@@ -3112,6 +3133,18 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_transcribe_api_v1_dictation_post */
+        Body_transcribe_api_v1_dictation_post: {
+            /**
+             * Context
+             * @default
+             */
+            context: string;
+            /** File */
+            file: string;
+            /** Language */
+            language?: string | null;
+        };
         /** Body_upload_document_api_v1_courses__course_id__documents_post */
         Body_upload_document_api_v1_courses__course_id__documents_post: {
             /** Chapter Id */
@@ -3822,6 +3855,13 @@ export interface components {
              */
             today: string;
             xp: components["schemas"]["XpSummary"];
+        };
+        /** DictationStatus */
+        DictationStatus: {
+            /** Available */
+            available: boolean;
+            /** Max Seconds */
+            max_seconds: number;
         };
         /** DiscountCreate */
         DiscountCreate: {
@@ -5857,6 +5897,11 @@ export interface components {
             order?: number | null;
             /** Title */
             title?: string | null;
+        };
+        /** Transcript */
+        Transcript: {
+            /** Text */
+            text: string;
         };
         /** UpdateRead */
         UpdateRead: {
@@ -9309,6 +9354,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dictation_status_api_v1_dictation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictationStatus"];
+                };
+            };
+        };
+    };
+    transcribe_api_v1_dictation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_transcribe_api_v1_dictation_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transcript"];
                 };
             };
             /** @description Validation Error */

@@ -221,6 +221,20 @@ class Settings(BaseSettings):
     ai_zai_base_url: str = ""
     ai_minimax_base_url: str = ""
 
+    # --- Dictation (docs/AI.md "Dictation") ---
+    # Empty: answers are dictated with the browser's own speech recognition. cloudflare: the
+    # recording is transcribed by Whisper on Workers AI, with AI_CLOUDFLARE_API_TOKEN and
+    # AI_CLOUDFLARE_ACCOUNT_ID. Setting it is the owner's approval to send recordings there.
+    dictation_provider: Literal["", "cloudflare"] = ""
+    dictation_model: str = "@cf/openai/whisper-large-v3-turbo"
+    # Longest single recording, in seconds.
+    dictation_max_seconds: int = Field(default=120, ge=10, le=300)
+    # Minutes per account and for everyone together, per UTC day (administrators count only in
+    # the shared total). The free allocation is 10,000 neurons, about 214 minutes: the shared
+    # cap stays below it so dictation never costs anything, even on a Workers Paid account.
+    dictation_daily_minutes: int = Field(default=15, ge=0)
+    dictation_shared_daily_minutes: int = Field(default=200, ge=0)
+
     # Knowledge Repository files (docs/PROJECT_SPEC.md §16, docs/DEPLOYMENT.md §3).
     # local: a directory (persistent only if it's on a persistent volume).
     # s3: a private bucket on any S3-compatible service (AWS S3, Cloudflare R2, Backblaze B2,
@@ -268,6 +282,11 @@ class Settings(BaseSettings):
             )
         return value
 
+    @field_validator("dictation_provider", mode="before")
+    @classmethod
+    def _normalize_dictation_provider(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
+
     @field_validator("ai_cost_policy", mode="before")
     @classmethod
     def _upper_cost_policy(cls, value: object) -> object:
@@ -288,6 +307,21 @@ class Settings(BaseSettings):
             ]
             if missing:
                 raise ValueError(f"EMAIL_BACKEND=smtp requires {' and '.join(missing)}")
+        return self
+
+    @model_validator(mode="after")
+    def _require_dictation_settings(self) -> Self:
+        if self.dictation_provider == "cloudflare":
+            missing = [
+                name
+                for name, value in (
+                    ("AI_CLOUDFLARE_API_TOKEN", self.ai_cloudflare_api_token.get_secret_value()),
+                    ("AI_CLOUDFLARE_ACCOUNT_ID", self.ai_cloudflare_account_id),
+                )
+                if not value.strip()
+            ]
+            if missing:
+                raise ValueError(f"DICTATION_PROVIDER=cloudflare requires {' and '.join(missing)}")
         return self
 
     @model_validator(mode="after")

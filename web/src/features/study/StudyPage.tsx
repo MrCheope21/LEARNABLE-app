@@ -21,7 +21,8 @@ import { QueuePanel } from "./QueuePanel";
 import { ConceptPanel } from "./ConceptPanel";
 import { useI18n } from "../../i18n";
 import { DisputeForm } from "./DisputeForm";
-import { recognitionLanguage, useDictation } from "./useDictation";
+import { useAnswerDictation } from "./useAnswerDictation";
+import { recognitionLanguage } from "./useDictation";
 import { EvaluationView, GapLine } from "./EvaluationView";
 import { useStudySession, type AnswerView, type Card } from "./useStudySession";
 
@@ -328,7 +329,7 @@ function Answer({
   const { t } = useI18n();
   const editor = useRef<HTMLTextAreaElement>(null);
   useEffect(() => editor.current?.focus(), [card.question.id]);
-  const dictation = useDictation(language, s.appendDictation);
+  const dictation = useAnswerDictation(language, card.question.id, `${card.concept_title}. ${card.question.text}`, s.appendDictation);
   const stopDictation = dictation.stop;
   useEffect(() => {
     if (submitting) stopDictation();
@@ -337,7 +338,7 @@ function Answer({
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      void s.submit();
+      if (!dictation.waiting) void s.submit();
     }
   };
 
@@ -421,16 +422,16 @@ function Answer({
               type="button"
               className={dictation.listening ? "mic listening" : "mic"}
               aria-pressed={dictation.listening}
-              disabled={submitting}
-              title={t("study.dictationOn")}
-              onClick={dictation.listening ? dictation.stop : dictation.start}
+              disabled={submitting || dictation.transcribing}
+              title={t(dictation.onServer ? "study.dictationServer" : "study.dictationOn")}
+              onClick={() => void (dictation.listening ? dictation.stop() : dictation.start())}
             >
-              {dictation.listening ? t("study.stopListening") : t("study.speak")}
+              {dictation.transcribing ? t("study.transcribing") : dictation.listening ? t("study.stopListening") : t("study.speak")}
             </button>
           ) : (
             <span />
           )}
-          <button type="button" className="primary composer-submit" disabled={!s.canSubmit || submitting} onClick={() => void s.submit()}>
+          <button type="button" className="primary composer-submit" disabled={!s.canSubmit || submitting || dictation.waiting} onClick={() => void s.submit()}>
             {submitting ? t("study.evaluating") : t("study.submit")} <kbd>Ctrl/⌘ Enter</kbd>
           </button>
         </div>
