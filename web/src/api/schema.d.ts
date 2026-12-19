@@ -2932,6 +2932,11 @@ export interface components {
              * Format: uuid
              */
             answer_id: string;
+            /**
+             * Concept Opened
+             * @default false
+             */
+            concept_opened: boolean;
             /** Consolidation Round */
             consolidation_round?: number | null;
             /** Created At */
@@ -2997,6 +3002,11 @@ export interface components {
              * Format: uuid
              */
             answer_id: string;
+            /**
+             * Concept Opened
+             * @default false
+             */
+            concept_opened: boolean;
             /** Consolidation Round */
             consolidation_round?: number | null;
             evaluation: components["schemas"]["EvaluationRead"] | null;
@@ -4064,6 +4074,11 @@ export interface components {
         HintState: {
             /** Available */
             available: boolean;
+            /**
+             * Concept Opened
+             * @default false
+             */
+            concept_opened: boolean;
             /**
              * Helped
              * @default false

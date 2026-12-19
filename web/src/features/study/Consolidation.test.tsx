@@ -27,7 +27,7 @@ const round2: Schemas["SessionCard"] = {
     round: 2,
     rounds_total: 3,
     potential_xp: { eligible: true, level: 1, xp: 20, xp_with_hint: 10 },
-    hint: { available: true, revealed: false, text: null, terms: [], helped: false },
+    hint: { available: true, revealed: false, text: null, terms: [], helped: false, concept_opened: false },
   },
 };
 const answered: Schemas["AnswerResult"] = {

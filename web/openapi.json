@@ -414,6 +414,11 @@
             "title": "Answer Id",
             "type": "string"
           },
+          "concept_opened": {
+            "default": false,
+            "title": "Concept Opened",
+            "type": "boolean"
+          },
           "consolidation_round": {
             "anyOf": [
               {
@@ -629,6 +634,11 @@
             "format": "uuid",
             "title": "Answer Id",
             "type": "string"
+          },
+          "concept_opened": {
+            "default": false,
+            "title": "Concept Opened",
+            "type": "boolean"
           },
           "consolidation_round": {
             "anyOf": [
@@ -3643,6 +3653,11 @@
         "properties": {
           "available": {
             "title": "Available",
+            "type": "boolean"
+          },
+          "concept_opened": {
+            "default": false,
+            "title": "Concept Opened",
             "type": "boolean"
           },
           "helped": {

@@ -1,6 +1,6 @@
 """A near miss (green on at least 3 of the 4 scores, graded HARD) is repeated after reviewing the
 reference answer. The repeat is evaluated: repeated well, the first answer counts as correct and
-the schedule moves forward; not well, it is failed and the item goes back to level 0. A poor
+the item keeps its level; not well, it is failed and the item goes back to level 0. A poor
 answer (AGAIN) never gets a repeat."""
 
 from datetime import timedelta
@@ -83,7 +83,7 @@ def test_a_near_miss_is_not_graded_yet_but_offered_a_repeat(client, due_item, db
     assert memory(db_session, created["id"]).level == 1  # nothing moved yet
 
 
-def test_repeated_well_it_counts_as_correct_and_moves_forward(client, due_item, db_session):
+def test_repeated_well_it_counts_as_correct_and_keeps_the_level(client, due_item, db_session):
     headers, course_id, created = due_item
     session, result = review(client, headers, course_id, NEAR_MISS, GOOD)
     done = repeat(client, headers, result["answer_id"])
@@ -94,9 +94,9 @@ def test_repeated_well_it_counts_as_correct_and_moves_forward(client, due_item, 
         False,
         False,
     )
-    # Forward, never back: level 1 -> 2, and the full XP of a correct answer.
-    assert (body["schedule"]["previous_level"], body["schedule"]["next_level"]) == (1, 2)
-    assert memory(db_session, created["id"]).level == 2
+    # Neither forward nor back, with the full XP of a correct answer.
+    assert (body["schedule"]["previous_level"], body["schedule"]["next_level"]) == (1, 1)
+    assert memory(db_session, created["id"]).level == 1
     assert body["xp"]["correct"] is True
     assert body["xp"]["xp"] > 0
     # The first evaluation is kept as written, and the repeat's own evaluation is shown too.

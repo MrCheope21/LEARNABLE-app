@@ -902,7 +902,7 @@ function Award({ result }: { result: AnswerView }) {
     );
   }
   const parts = [t("study.awardCorrect"), `+${xp.xp} XP`];
-  if (xp.hint_used) parts.push(t("study.awardHint"));
+  if (xp.hint_used) parts.push(t(result.concept_opened && result.schedule ? "study.awardConcept" : "study.awardHint"));
   return (
     <p className="award award-pop" aria-live="polite">
       <span className="xp-chip">
@@ -985,9 +985,9 @@ function StudyConceptButton({
 }) {
   const { t } = useI18n();
   const [confirming, setConfirming] = useState(false);
-  // Looking at the concept before answering is help: the right answer won't move the question
-  // up a level. Not when learning (the answer is on screen anyway) or when help was already used.
-  const counts = s.session?.intent !== "LEARN" && s.session?.affects_schedule !== false && !card.hint?.helped;
+  // Looking at the concept before answering is studying it again: even a right answer drops the
+  // question one level. Not when learning (the answer is on screen anyway) or once it was opened.
+  const counts = s.session?.intent !== "LEARN" && s.session?.affects_schedule !== false && !card.hint?.concept_opened;
   if (confirming) {
     return (
       <div className="hint-confirm hint-reveal" role="note">

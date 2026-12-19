@@ -1,6 +1,6 @@
-"""Help (a hint, or the concept looked at before answering) never moves an item up a level
-(owner decision, 2026-11-29): a right answer still earns XP, but the item stays where it is, so
-its next review doesn't move further away. Help used in the first study doesn't count among the
+"""Help never moves an item up a level (owner decisions, 2026-11-29 and 2026-12-19): a right
+answer still earns XP, but after a hint the item stays at its level, and after opening the concept
+it drops one. Help used in the first study doesn't count among the
 three good answers."""
 
 from datetime import UTC, datetime
@@ -20,7 +20,7 @@ def at(level, state=MemoryState.REVIEW):
 
 
 def test_policy_help_keeps_the_level_and_its_interval():
-    for outcome in (ReviewOutcome.HARD, ReviewOutcome.GOOD, ReviewOutcome.EASY):
+    for outcome in (ReviewOutcome.GOOD, ReviewOutcome.EASY):
         after = policy.process_review(at(3), outcome, NOW, assisted=True).after
         assert (after.level, after.due_at) == (3, NOW + policy.interval_for(3))
         assert after.hard_count == 0
@@ -57,22 +57,46 @@ def learned(client, headers, topic_id, db_session):
     return it
 
 
-def test_concept_help_in_a_review_keeps_the_level_but_earns_xp(client, course, db_session):  # noqa: F811
+def test_concept_help_in_a_review_drops_a_level_but_earns_xp(client, course, db_session):  # noqa: F811
     headers, course_id, topic_id = course
     it = learned(client, headers, topic_id, db_session)
     session = start(client, headers, course_id, intent="SCHEDULED_REVIEW").json()
 
     helped = concept_help(client, headers, session["id"]).json()
-    assert (helped["helped"], helped["revealed"]) == (True, False)
+    assert (helped["helped"], helped["revealed"], helped["concept_opened"]) == (True, False, True)
     # Reloading keeps it, and asking again doesn't record it twice.
     assert card(client, headers, session["id"])["card"]["hint"]["helped"] is True
     assert concept_help(client, headers, session["id"]).json() == helped
 
     result = answer(client, headers, session["id"], FULL).json()
-    assert result["hint_used"] is True
+    assert (result["hint_used"], result["concept_opened"]) == (True, True)
     assert xp_of(result) > 0
-    assert (result["schedule"]["previous_level"], result["schedule"]["next_level"]) == (1, 1)
+    assert (result["schedule"]["previous_level"], result["schedule"]["next_level"]) == (1, 0)
+    assert memory(db_session, it["id"]).level == 0
+    # Level zero: it must be answered well again, in this same session.
+    assert card(client, headers, session["id"])["done"] is False
+
+
+def test_a_hint_in_a_review_keeps_the_level(client, course, db_session):  # noqa: F811
+    headers, course_id, topic_id = course
+    it = learned(client, headers, topic_id, db_session)
+    session = start(client, headers, course_id, intent="SCHEDULED_REVIEW").json()
+    hint(client, headers, session["id"])
+    result = answer(client, headers, session["id"], FULL).json()
+    assert (result["hint_used"], result["concept_opened"]) == (True, False)
+    assert result["schedule"]["next_level"] == 1
     assert memory(db_session, it["id"]).level == 1
+
+
+def test_the_concept_after_the_hint_drops_the_level(client, course, db_session):  # noqa: F811
+    headers, course_id, topic_id = course
+    learned(client, headers, topic_id, db_session)
+    session = start(client, headers, course_id, intent="SCHEDULED_REVIEW").json()
+    hint(client, headers, session["id"])
+    both = concept_help(client, headers, session["id"]).json()
+    assert (both["revealed"], both["concept_opened"]) == (True, True)
+    result = answer(client, headers, session["id"], FULL).json()
+    assert result["schedule"]["next_level"] == 0
 
 
 def test_a_review_without_help_moves_up(client, course, db_session):  # noqa: F811

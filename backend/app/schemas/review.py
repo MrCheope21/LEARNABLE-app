@@ -95,6 +95,8 @@ class HintState(BaseModel):
     # Help was used for this question slot (the hint, or the concept looked at before answering):
     # the answer earns half XP and, if right, keeps the item at its level.
     helped: bool = False
+    # The concept was opened: a right answer drops the item one level instead.
+    concept_opened: bool = False
 
 
 class Card(BaseModel):
@@ -278,6 +280,7 @@ class AnswerResult(BaseModel):
     session: SessionRead
     consolidation_round: int | None = None
     hint_used: bool = False
+    concept_opened: bool = False
     # Null when the attempt wasn't XP-eligible, or has no final outcome yet.
     xp: XpResult | None = None
     # A drawn answer (GET /answers/{id}/drawing).

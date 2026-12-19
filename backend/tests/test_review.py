@@ -162,7 +162,7 @@ def test_learn_introduces_then_encodes_and_initializes_the_schedule(client, cour
         "GOOD",
         "NEW",
     )
-    assert (review["scheduling_policy"], review["scheduling_policy_version"]) == ("chessable", "3")
+    assert (review["scheduling_policy"], review["scheduling_policy_version"]) == ("chessable", "4")
 
 
 def test_failed_encoding_keeps_the_item_new_and_asks_it_again(client, course, db_session):
@@ -254,7 +254,7 @@ def test_scheduled_review_takes_only_due_items_and_advances_them(client, course,
     assert memory(db_session, it["id"]).level == 2
 
 
-def test_hard_keeps_the_level_and_marks_the_item(client, course, db_session):
+def test_hard_drops_a_level_and_marks_the_item(client, course, db_session):
     headers, course_id, _, topic_id = course
     it = item(client, headers, concept(client, headers, topic_id)["id"])
     learn(client, headers, course_id)
@@ -265,8 +265,9 @@ def test_hard_keeps_the_level_and_marks_the_item(client, course, db_session):
 
     assert result["evaluation"]["classification"] == "PARTIALLY_CORRECT"
     assert result["final_outcome"] == "HARD"
-    # Scheduling v2: HARD repeats the same interval instead of advancing.
-    assert result["schedule"]["next_level"] == 1
+    # Scheduling v4: HARD drops one level; from level 1 it must be answered well again.
+    assert result["schedule"]["next_level"] == 0
+    assert card(client, headers, session["id"])["done"] is False
     state = memory(db_session, it["id"])
     assert (state.marked_hard, state.hard_count) == (True, 1)
 

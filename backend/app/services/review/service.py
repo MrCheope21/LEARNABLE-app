@@ -292,10 +292,20 @@ def _hint_state(
     if revealed is not None and revealed.text == "":
         # Only the concept was looked at: help is used, the hint itself can still be shown.
         return HintState(
-            available=bool(written) or cues is not None, revealed=False, text=None, helped=True
+            available=bool(written) or cues is not None,
+            revealed=False,
+            text=None,
+            helped=True,
+            concept_opened=revealed.concept_opened,
         )
     if revealed is not None and written:
-        return HintState(available=True, revealed=True, text=revealed.text, helped=True)
+        return HintState(
+            available=True,
+            revealed=True,
+            text=revealed.text,
+            helped=True,
+            concept_opened=revealed.concept_opened,
+        )
     if revealed is not None:
         return HintState(
             available=True,
@@ -306,6 +316,7 @@ def _hint_state(
             if cues
             else [t.strip() for t in revealed.text.split(",") if t.strip()],
             helped=True,
+            concept_opened=revealed.concept_opened,
         )
     available = session.intent is not SessionIntent.LEARN and (bool(written) or cues is not None)
     return HintState(available=available, revealed=False, text=None)
@@ -369,24 +380,27 @@ def reveal_hint(db: Session, user_id: uuid.UUID, session_id: uuid.UUID) -> HintS
 
 
 def look_at_concept(db: Session, user_id: uuid.UUID, session_id: uuid.UUID) -> HintState:
-    """The student opens the question's concept before answering: that is help, like a hint.
-    Stored for the current slot (with no hint words) so the answer neither earns full XP nor
-    moves the item up a level. Nothing is recorded in LEARN, where the answer is on screen
-    anyway, or when help was already used for this slot."""
+    """The student opens the question's concept before answering: that is more help
+    than a hint. Stored for the current slot, so the answer earns half XP and, if right, drops
+    the item one level. Nothing is recorded in LEARN, where the answer is on screen anyway."""
     session = get_owned_session(db, user_id, session_id)
     item = current_item(db, session)
     if item is None:
         db.commit()
         raise ConflictError("This session is finished.", details={"reason": "session_finished"})
     question = _pick_question(item)
-    if session.intent is SessionIntent.LEARN or (
-        rewards.hint_for_slot(db, session.id, session.position) is not None
-    ):
+    existing = rewards.hint_for_slot(db, session.id, session.position)
+    if session.intent is SessionIntent.LEARN or (existing is not None and existing.concept_opened):
         return _hint_state(db, session, item, question)
     if _pending_answer(db, session, item) is not None:
         raise ConflictError(
             "This question has already been answered.", details={"reason": "answer_pending"}
         )
+    if existing is not None:
+        # The hint was shown first: now the concept too, which counts for more.
+        existing.concept_opened = True
+        db.commit()
+        return _hint_state(db, session, item, question)
     db.add(
         HintReveal(
             user_id=user_id,
@@ -396,6 +410,7 @@ def look_at_concept(db: Session, user_id: uuid.UUID, session_id: uuid.UUID) -> H
             learning_item_id=item.id,
             question_formulation_id=question.id,
             text="",
+            concept_opened=True,
         )
     )
     try:
@@ -613,6 +628,7 @@ def submit_answer(
         text = choices.answer_text(item, payload.choices or [])
     now = utc_now()
     round_number, _ = _round(db, session, item)
+    help_used = rewards.hint_for_slot(db, session.id, session.position)
     answer = Answer(
         id=uuid.uuid4(),
         user_id=user_id,
@@ -626,7 +642,8 @@ def submit_answer(
         created_at=now,
         consolidation_round=round_number,
         # Decided by the server from the stored reveal, never by the client.
-        hint_used=rewards.hint_for_slot(db, session.id, session.position) is not None,
+        hint_used=help_used is not None,
+        concept_opened=help_used is not None and help_used.concept_opened,
         drawing_type=drawing[1] if drawing else None,
     )
     if drawing:
@@ -797,7 +814,7 @@ def repeat_answer(
 ) -> AnswerResult:
     """The student reviewed the reference answer and repeated it, and the repeat is evaluated
     like any answer. Repeated well (GOOD): the first answer counts as correct, with the full XP,
-    and the schedule moves forward. Not well: the first answer is failed (AGAIN), the item goes
+    and the item keeps its level. Not well: the first answer is failed (AGAIN), the item goes
     back to level 0 and must be answered well again. The AI's own evaluation of the first answer
     and its resolved outcome stay as they were, for the record. If the repeat can't be judged,
     the student grades the first answer themselves."""
@@ -1109,6 +1126,12 @@ def _comes_back(
     return False
 
 
+def _held(answer: Answer) -> bool:
+    """Whether a success keeps the item at its level: a hint was used, or the answer was only a
+    near miss and had to be repeated (owner decision, 2026-12-19)."""
+    return answer.hint_used or answer.repeat_offered
+
+
 def _schedule(
     db: Session,
     item: LearningItem,
@@ -1125,7 +1148,11 @@ def _schedule(
             transition = policy.process_learning(before, outcome, reviewed_at)
         else:
             transition = policy.process_review(
-                before, outcome, reviewed_at, assisted=answer.hint_used
+                before,
+                outcome,
+                reviewed_at,
+                assisted=_held(answer),
+                concept_opened=answer.concept_opened,
             )
     except SchedulingError:
         logger.warning("scheduling_refused item=%s intent=%s", item.id, intent)
@@ -1148,7 +1175,11 @@ def _replay(
             transition = policy.process_learning(before, outcome, applied.reviewed_at)
         else:
             transition = policy.process_review(
-                before, outcome, applied.reviewed_at, assisted=answer.hint_used
+                before,
+                outcome,
+                applied.reviewed_at,
+                assisted=_held(answer),
+                concept_opened=answer.concept_opened,
             )
     except SchedulingError:
         return None
@@ -1326,6 +1357,7 @@ def _result(
         session=session_read(db, session),
         consolidation_round=answer.consolidation_round,
         hint_used=answer.hint_used,
+        concept_opened=answer.concept_opened,
         xp=_xp_result(db, answer),
         has_drawing=answer.drawing_type is not None,
     )

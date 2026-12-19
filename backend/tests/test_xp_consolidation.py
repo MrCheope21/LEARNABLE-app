@@ -312,6 +312,7 @@ def test_a_hint_halves_xp_and_survives_a_reload(client, course):
         "point_count": None,
         "terms": [],
         "helped": False,
+        "concept_opened": False,
     }
     assert shown["potential_xp"]["xp_with_hint"] == 5
 

@@ -205,8 +205,9 @@ def test_items_are_independent_values():
 
 def test_policy_registry():
     assert get_policy().name == "chessable"
-    assert get_policy().version == "3"
-    assert get_policy("chessable", "3") is get_policy()
+    assert get_policy().version == "4"
+    assert get_policy("chessable", "4") is get_policy()
+    assert get_policy("chessable", "3") is not get_policy()
     assert get_policy("chessable", "2") is not get_policy()
     assert get_policy("chessable", "1") is not get_policy()
     with pytest.raises(SchedulingError):
@@ -265,7 +266,7 @@ def test_v2_uses_the_same_ladder():
 
 # --- v3 (owner decision 2026-10-17): a failed review goes back to level 0 ---
 
-v3 = get_policy()
+v3 = get_policy("chessable", "3")
 
 
 @pytest.mark.parametrize("level", [1, 3, 7, 8])
@@ -313,3 +314,42 @@ def test_v3_a_good_answer_starts_again_from_level_one():
 def test_v3_keeps_the_ladder_and_hard_holds_the_level():
     assert v3.process_review(learned(3), GOOD, NOW).after.level == 4
     assert v3.process_review(learned(3), HARD, NOW).after.level == 3
+
+
+# --- v4 (owner decision 2026-12-19): HARD, or the concept opened first, drops one level ---
+
+v4 = get_policy()
+
+
+@pytest.mark.parametrize("level", [2, 5, 8])
+def test_v4_hard_drops_one_level_without_a_lapse(level):
+    t = v4.process_review(learned(level), HARD, NOW)
+    assert (t.after.level, t.after.due_at) == (level - 1, NOW + v4.interval_for(level - 1))
+    assert (t.after.marked_hard, t.after.hard_count, t.after.lapse_count) == (True, 1, 0)
+
+
+@pytest.mark.parametrize("outcome", [GOOD, EASY])
+def test_v4_a_right_answer_after_opening_the_concept_drops_one_level(outcome):
+    t = v4.process_review(learned(4), outcome, NOW, assisted=True, concept_opened=True)
+    assert (t.after.level, t.after.due_at) == (3, NOW + v4.interval_for(3))
+    assert t.after.marked_hard is False
+
+
+def test_v4_hard_after_help_drops_only_one_level():
+    t = v4.process_review(learned(4), HARD, NOW, assisted=True, concept_opened=True)
+    assert t.after.level == 3
+    assert v4.process_review(learned(4), HARD, NOW, assisted=True).after.level == 3
+
+
+def test_v4_dropping_from_level_one_or_zero_means_level_zero_due_now():
+    one = v4.process_review(learned(1), HARD, NOW).after
+    assert (one.state, one.level, one.due_at) == (MemoryState.RELEARNING, 0, NOW)
+    zero = v4.process_review(one, GOOD, NOW, assisted=True, concept_opened=True).after
+    assert (zero.state, zero.level, zero.due_at) == (MemoryState.RELEARNING, 0, NOW)
+
+
+def test_v4_a_hint_keeps_the_level_and_the_rest_is_unchanged():
+    assert v4.process_review(learned(4), GOOD, NOW, assisted=True).after.level == 4
+    assert v4.process_review(learned(4), GOOD, NOW).after.level == 5
+    assert v4.process_review(learned(4), EASY, NOW).after.level == 6
+    assert v4.process_review(learned(4), AGAIN, NOW, concept_opened=True).after.level == 0

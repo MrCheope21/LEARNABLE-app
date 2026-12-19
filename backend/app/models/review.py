@@ -131,6 +131,8 @@ class Answer(Base):
     consolidation_round: Mapped[int | None] = mapped_column(Integer, default=None)
     # A hint was revealed for this attempt before the answer was submitted (halves its XP).
     hint_used: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # The concept was opened before answering: a right answer drops the item one level.
+    concept_opened: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # A drawn answer: its media type; the image is stored under drawings.answer_key(answer).
     drawing_type: Mapped[str | None] = mapped_column(String(32), default=None)
     # Green on at least 3 of the 4 scores but not a GOOD: the answer waits for the student to

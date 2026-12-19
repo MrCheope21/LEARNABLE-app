@@ -60,20 +60,26 @@ it again at level 1. v2 (earlier) held the level on HARD and dropped gently on a
 v1 predates both. Stored rows keep the version that produced them; the migration moved existing
 states to v3.
 
-Transitions (owner decisions, 2026-09-24; AGAIN on a review is level 0 since v3):
+**Policy v4 (owner decision, 2026-12-19): some successes step back one level.** HARD, and a right
+answer given after opening the concept, drop the item one level (from level 1 to level 0, due
+now). It isn't a lapse. The migration moved existing states to v4; levels change only with the
+next answer.
+
+Transitions (owner decisions, 2026-09-24; AGAIN on a review is level 0 since v3, HARD since v4):
 
 | | Encoding (NEW item, LEARN) | Review (encoded item) |
 |---|---|---|
 | **AGAIN** | stays NEW, asked again in the session (≤3 times) | **back to level 0** (v3); a lapse (+1 `lapse_count`, state RELEARNING) if the item was REVIEW/MASTERED; failing at level 1 or while relearning is not a new lapse |
-| **HARD** | level 1 | **+1 level, like GOOD**, and the item is **marked hard** (+1 `hard_count`) |
+| **HARD** | level 1 | **−1 level** (v4), and the item is **marked hard** (+1 `hard_count`) |
 | **GOOD** | level 1 | +1 level |
 | **EASY** | level 2 | +2 levels |
 
-- **Help keeps the level (owner decision, 2026-11-29).** An answer given with help — the hint,
-  or the concept opened before answering (`POST /review-sessions/{id}/concept-help`, stored like
-  a hint reveal with no words) — never moves the item up: a HARD/GOOD/EASY review keeps its level
-  and that level's interval (level 0 stays due now), without marking it hard. AGAIN is still a
-  fail. In CONSOLIDATION a helped answer is not one of the three good answers, so the item comes
+- **Help never moves the item up (owner decisions, 2026-11-29 and 2026-12-19).** With the hint, a
+  GOOD/EASY review keeps its level and that level's interval (level 0 stays due now). After
+  opening the concept (`POST /review-sessions/{id}/concept-help`, `concept_opened` on the reveal
+  and the answer) it drops one level. The step back happens when the answer is graded: opening
+  the concept and then skipping changes nothing. HARD drops one level with or without help, never
+  two. AGAIN is still a fail. In CONSOLIDATION a helped answer is not one of the three good answers, so the item comes
   back. XP is still earned, halved (docs/XP_AND_ACTIVITY.md). Not in LEARN, where the answer is
   on screen anyway.
 - State after a success: LEARNING at level 1, REVIEW above it, MASTERED at the top level
@@ -130,7 +136,8 @@ sure of its judgement (`confidence >= 0.5`, enough context) and calls it CORRECT
 PARTIALLY_CORRECT, and the resolver would grade it **HARD** (passed, but with difficulty), the
 answer is **not graded yet**: `needs_repeat` is true. The student reviews the reference answer and
 repeats it (`POST /answers/{id}/repeat`). The attempt then counts as a correct first answer:
-final outcome **GOOD**, normal XP, and the schedule moves **forward** (never back). The AI's
+final outcome **GOOD**, normal XP, and the item **keeps its level** (since 2026-12-19; also when
+the student grades it GOOD or EASY themselves). The AI's
 evaluation and `resolved_outcome` stay as written, for the record.
 
 - **A poor answer still fails.** If the resolver would grade it AGAIN (for instance three green
@@ -138,7 +145,7 @@ evaluation and `resolved_outcome` stay as written, for the record.
   schedule restarts as for any failed review. The repeat is a chance to correct a near miss, not
   a way around failing.
 - **The repeat is evaluated** like any answer (since 2026-10-17). Repeated well (resolver GOOD):
-  the first answer is final GOOD, full XP, and the schedule moves forward. Anything less (HARD,
+  the first answer is final GOOD, full XP, and the item keeps its level. Anything less (HARD,
   AGAIN): the first answer is final AGAIN, the item goes to level 0 and must be answered well
   again in the session. If the repeat can't be judged the student grades the first answer. The
   repeat is stored as its own Answer (`repeat_of_id`), not as a pending card.

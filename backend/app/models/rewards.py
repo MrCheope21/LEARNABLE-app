@@ -150,5 +150,9 @@ class HintReveal(Base):
     question_formulation_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("question_formulations.id", ondelete="CASCADE")
     )
+    # Empty when only the concept was opened.
     text: Mapped[str] = mapped_column(String(300))
+    # The concept was opened before answering (with or without the hint): a right answer then
+    # drops the item one level.
+    concept_opened: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     revealed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)

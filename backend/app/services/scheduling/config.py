@@ -13,7 +13,10 @@ CHESSABLE_POLICY_NAME = "chessable"
 # v3 (2026-10-17, owner decision): a failed review sends the item back to level 0 (the timer is
 # reset and the item is due at once); it must then be answered well once before it moves on, and
 # that good answer puts it on level 1. v2 and v1 stay registered for the history they produced.
-CHESSABLE_POLICY_VERSION = "3"
+# v4 (2026-12-19, owner decision): a HARD answer, or a right one given after opening the concept,
+# drops the item one level (from level 1 to level 0). v3 stays registered for its history.
+CHESSABLE_POLICY_VERSION = "4"
+CHESSABLE_V3_VERSION = "3"
 CHESSABLE_V2_VERSION = "2"
 CHESSABLE_V1_VERSION = "1"
 # How far a first slip drops a learned item under v2.
