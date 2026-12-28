@@ -55,6 +55,7 @@ export function Answer({
         <ChoicePicker
           questionId={card.question.id}
           choices={card.choices}
+          order={s.choiceOrder}
           multiple={card.multiple ?? false}
           picked={s.picked}
           onChange={s.setPicked}

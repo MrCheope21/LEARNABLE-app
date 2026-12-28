@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, userMessage, type Schemas } from "../../api/client";
 import { useI18n } from "../../i18n";
 import { study } from "../../api/endpoints";
+import { drawOrder } from "./ChoicePicker";
 import { drafts } from "./drafts";
 import { questionImageKey } from "../../api/queryKeys";
 import { learningItems } from "../../api/endpoints";
@@ -36,6 +37,8 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
   const [drawing, setDrawing] = useState<string | null>(null);
   // A multiple-choice question's picked options (positions in card.choices).
   const [picked, setPicked] = useState<number[]>([]);
+  // The order its options are shown in: drawn when the card arrives, kept through its result.
+  const [choiceOrder, setChoiceOrder] = useState<number[]>([]);
   const draftRef = useRef("");
   const [error, setError] = useState<unknown>(null);
   const [working, setWorking] = useState(false);
@@ -91,6 +94,7 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
         setPhase({ kind: "finished" });
         return;
       }
+      setChoiceOrder(drawOrder(card.choices?.length ?? 0));
       if (card.pending_answer_id) {
         // An earlier answer to this card still has no outcome (e.g. the evaluation failed):
         // show it as its result so it can be graded or re-evaluated.
@@ -325,6 +329,7 @@ export function useStudySession(courseId: string, request: Schemas["SessionCreat
     setDrawing,
     picked,
     setPicked,
+    choiceOrder,
     canSubmit,
     error,
     clearError: () => setError(null),

@@ -121,7 +121,7 @@ export function Result({
           )}
         </section>
       ) : result.reference.choices ? (
-        <ChoiceResult choices={result.reference.choices} picked={result.reference.picked ?? []} />
+        <ChoiceResult choices={result.reference.choices} order={s.choiceOrder} picked={result.reference.picked ?? []} />
       ) : (
         <section className="your-answer" aria-label={t("study.yourAnswer")}>
           <h3>{t("study.yourAnswer")}</h3>

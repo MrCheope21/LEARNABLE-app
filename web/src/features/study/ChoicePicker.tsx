@@ -1,28 +1,30 @@
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { useI18n } from "../../i18n";
 
-const LETTERS = "ABCDEFGH";
+export const LETTERS = "ABCDEFGH";
 
-/** The same order for the same question on every render, a different one per question. */
-export function shuffledOrder(count: number, seed: string): number[] {
-  let state = 0;
-  for (const ch of seed) state = (state * 31 + ch.charCodeAt(0)) >>> 0;
+/**
+ * The order to show `count` options in, drawn at random (Fisher-Yates): positions in the stored
+ * list. Drawn anew each time a question is shown, so a place on screen says nothing.
+ */
+export function drawOrder(count: number): number[] {
   const order = Array.from({ length: count }, (_, i) => i);
   for (let i = order.length - 1; i > 0; i -= 1) {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    const j = state % (i + 1);
+    const j = Math.floor(Math.random() * (i + 1));
     [order[i], order[j]] = [order[j] as number, order[i] as number];
   }
   return order;
 }
 
 /**
- * A multiple-choice question's options, shuffled, as radio buttons (one correct option) or check
- * boxes (several). Keys 1-8 pick an option. `picked` holds positions in the original list.
+ * A multiple-choice question's options, in the drawn `order`, as radio buttons (one correct
+ * option) or check boxes (several). Keys 1-8 pick an option. `picked` holds positions in the
+ * stored list.
  */
 export function ChoicePicker({
   questionId,
   choices,
+  order,
   multiple,
   picked,
   onChange,
@@ -30,13 +32,13 @@ export function ChoicePicker({
 }: {
   questionId: string;
   choices: string[];
+  order: number[];
   multiple: boolean;
   picked: number[];
   onChange: (picked: number[]) => void;
   disabled?: boolean;
 }) {
   const { t } = useI18n();
-  const order = useMemo(() => shuffledOrder(choices.length, questionId), [choices.length, questionId]);
   const toggle = (index: number) => {
     if (disabled) return;
     if (!multiple) onChange([index]);
@@ -77,19 +79,31 @@ export function ChoicePicker({
 
 /**
  * After answering a multiple-choice question: every option, the right ones in green, a wrong
- * pick in red, and which were the student's. In the stored order, lettered as stored.
+ * pick in red, and which were the student's. In the order (and with the letters) just seen.
  */
-export function ChoiceResult({ choices, picked }: { choices: { text: string; correct: boolean }[]; picked: number[] }) {
+export function ChoiceResult({
+  choices,
+  order,
+  picked,
+}: {
+  choices: { text: string; correct: boolean }[];
+  order: number[];
+  picked: number[];
+}) {
   const { t } = useI18n();
+  // The options were edited while the question was open: the drawn order no longer fits.
+  const shown = order.length === choices.length ? order : choices.map((_, i) => i);
   return (
     <ul className="choice-result" aria-label={t("choice.resultAria")}>
-      {choices.map((choice, index) => {
+      {shown.map((index, position) => {
+        const choice = choices[index];
+        if (!choice) return null;
         const mine = picked.includes(index);
         const state = choice.correct ? (mine ? "right" : "missed") : mine ? "wrong" : "other";
         return (
           <li key={index} className={`choice-result-row ${state}`}>
             <span className="choice-letter" aria-hidden="true">
-              {LETTERS[index]}
+              {LETTERS[position]}
             </span>
             <span className="choice-text">{choice.text}</span>
             <span className="choice-mark">

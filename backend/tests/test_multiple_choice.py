@@ -60,7 +60,7 @@ def test_a_multiple_choice_item_is_graded_without_ai(client, course, db_session)
 
     wrong = pick(client, headers, session["id"], shown, [0]).json()
     assert wrong["evaluation"]["classification"] == "WRONG"
-    assert wrong["evaluation"]["gap"] == "Risposta giusta: B) Il mutuatario"
+    assert wrong["evaluation"]["gap"] == "Risposta giusta: Il mutuatario"
     assert wrong["evaluation"]["ai_provider"] == "choice"
     assert wrong["final_outcome"] == "AGAIN"
 

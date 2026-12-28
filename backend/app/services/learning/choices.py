@@ -106,7 +106,8 @@ def grade(
         classification = EvaluationClassification.WRONG
         score = 0.0
     label = _RIGHT.get(language.split("-")[0].lower(), _RIGHT["en"])
-    right_text = "; ".join(f"{LETTERS[i]}) {options[i]['text']}" for i in sorted(right))
+    # No letters: the app shows the options in a new random order each time.
+    right_text = "; ".join(options[i]["text"] for i in sorted(right))
     evaluation.status = EvaluationStatus.COMPLETED
     evaluation.classification = classification
     evaluation.correctness = score

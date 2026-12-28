@@ -4,7 +4,7 @@ import type { Schemas } from "../../api/client";
 import { useLabels } from "../../components/useLabels";
 import { useI18n } from "../../i18n";
 import { useOffline } from "../../pwa";
-import { ChoicePicker } from "../study/ChoicePicker";
+import { ChoicePicker, drawOrder, LETTERS } from "../study/ChoicePicker";
 import { answeredIds, enqueue, packs, queue, subscribe, sync } from "./store";
 
 type Outcome = Schemas["ReviewOutcome"];
@@ -31,9 +31,6 @@ export function OfflinePage() {
   const pack = all[courseId];
   const [early, setEarly] = useState(false);
   const [text, setText] = useState("");
-  // Multiple choice: the picked options, then the grade they earn once checked.
-  const [picked, setPicked] = useState<number[]>([]);
-  const [checked, setChecked] = useState<Outcome | null>(null);
   const [shown, setShown] = useState(false);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<number | null>(null);
@@ -65,17 +62,7 @@ export function OfflinePage() {
     });
     setText("");
     setShown(false);
-    setPicked([]);
-    setChecked(null);
   };
-  const check = () => {
-    if (!card?.choices) return;
-    const right = card.choices.flatMap((c, i) => (c.correct ? [i] : []));
-    const hits = picked.filter((i) => right.includes(i)).length;
-    const wrong = picked.length - hits;
-    setChecked(wrong === 0 && hits === right.length ? "GOOD" : wrong === 0 && hits > 0 ? "HARD" : "AGAIN");
-  };
-  const LETTERS = "ABCDEFGH";
   const send = async () => {
     setSending(true);
     setSent(await sync());
@@ -118,40 +105,7 @@ export function OfflinePage() {
           <span className="eyebrow">{t("offline.leftNow", { n: list.length })}</span>
           <h2 className="question">{card.question}</h2>
           {card.choices ? (
-            <>
-              <ChoicePicker
-                questionId={card.question_formulation_id}
-                choices={card.choices.map((c) => c.text)}
-                multiple={card.choices.filter((c) => c.correct).length > 1}
-                picked={picked}
-                onChange={setPicked}
-                disabled={checked !== null}
-              />
-              {checked === null ? (
-                <button type="button" className="primary" disabled={picked.length === 0} onClick={check}>
-                  {t("choice.check")}
-                </button>
-              ) : (
-                <>
-                  <p className={checked === "GOOD" ? "banner success" : "banner warning"} role="status">
-                    {checked === "GOOD"
-                      ? t("choice.right")
-                      : `${t("choice.rightAnswer")}: ${card.choices
-                          .flatMap((c, i) => (c.correct ? [`${LETTERS[i]}) ${c.text}`] : []))
-                          .join("; ")}`}
-                  </p>
-                  <button
-                    type="button"
-                    className="primary"
-                    onClick={() => {
-                      grade(checked, picked.map((i) => `${LETTERS[i]}) ${card.choices?.[i]?.text ?? ""}`).join("\n"));
-                    }}
-                  >
-                    {t("offline.next")}
-                  </button>
-                </>
-              )}
-            </>
+            <OfflineChoices key={card.learning_item_id} questionId={card.question_formulation_id} choices={card.choices} onDone={grade} />
           ) : !shown ? (
             <>
               <label className="sr-only" htmlFor="offline-answer">
@@ -200,5 +154,65 @@ export function OfflinePage() {
         </section>
       )}
     </div>
+  );
+}
+
+/** A multiple-choice question: pick, check, then on to the next with the grade it earned. */
+function OfflineChoices({
+  questionId,
+  choices,
+  onDone,
+}: {
+  questionId: string;
+  choices: { text: string; correct: boolean }[];
+  onDone: (outcome: Outcome, answerText: string) => void;
+}) {
+  const { t } = useI18n();
+  const [order] = useState(() => drawOrder(choices.length));
+  const [picked, setPicked] = useState<number[]>([]);
+  const [checked, setChecked] = useState<Outcome | null>(null);
+  const check = () => {
+    const right = choices.flatMap((c, i) => (c.correct ? [i] : []));
+    const hits = picked.filter((i) => right.includes(i)).length;
+    const wrong = picked.length - hits;
+    setChecked(wrong === 0 && hits === right.length ? "GOOD" : wrong === 0 && hits > 0 ? "HARD" : "AGAIN");
+  };
+  return (
+    <>
+      <ChoicePicker
+        questionId={questionId}
+        choices={choices.map((c) => c.text)}
+        order={order}
+        multiple={choices.filter((c) => c.correct).length > 1}
+        picked={picked}
+        onChange={setPicked}
+        disabled={checked !== null}
+      />
+      {checked === null ? (
+        <button type="button" className="primary" disabled={picked.length === 0} onClick={check}>
+          {t("choice.check")}
+        </button>
+      ) : (
+        <>
+          <p className={checked === "GOOD" ? "banner success" : "banner warning"} role="status">
+            {checked === "GOOD"
+              ? t("choice.right")
+              : `${t("choice.rightAnswer")}: ${order
+                  .flatMap((i, position) => (choices[i]?.correct ? [`${LETTERS[position]}) ${choices[i].text}`] : []))
+                  .join("; ")}`}
+          </p>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              // Sent with the stored letters: the server reads the picks from them.
+              onDone(checked, picked.map((i) => `${LETTERS[i]}) ${choices[i]?.text ?? ""}`).join("\n"));
+            }}
+          >
+            {t("offline.next")}
+          </button>
+        </>
+      )}
+    </>
   );
 }
