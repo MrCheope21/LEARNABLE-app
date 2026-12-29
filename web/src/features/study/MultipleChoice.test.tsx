@@ -112,4 +112,51 @@ describe("multiple choice", () => {
     await waitFor(() => expect(answers()).toHaveLength(1));
     expect(answers()[0]?.body).toMatchObject({ choices: [1] });
   });
+
+  it("picks the option whose letter is pressed, in the order on screen", async () => {
+    const user = userEvent.setup();
+    const { requests } = mockApi([
+      ["POST", /\/review-sessions$/, ok(fixtures.session)],
+      ["GET", /\/review-sessions\/[^/]+\/next$/, sequence(choiceCard, fixtures.card_done)],
+      ["POST", /\/review-sessions\/[^/]+\/answers$/, ok(fixtures.answer_result)],
+      ["POST", /\/review-sessions\/[^/]+\/end$/, ok(fixtures.session)],
+      ["GET", /\/courses\/[^/]+$/, ok({ id: course, title: "Diritto", language: "it" })],
+    ]);
+    vi.spyOn(Math, "random").mockReturnValue(0); // shown: Il mutuatario, La banca d'Italia, Il mutuante
+    renderApp(`/study/${course}?intent=LEARN`);
+    const option = (name: RegExp) => screen.getByRole("radio", { name });
+
+    await screen.findAllByRole("radio");
+    await user.keyboard("d"); // no fourth option
+    // The browser's own shortcuts (copy, select all, switch tab) stay the browser's.
+    await user.keyboard("{Meta>}c{/Meta}{Control>}a{/Control}{Meta>}1{/Meta}");
+    screen.getAllByRole("radio").forEach((r) => expect(r).not.toBeChecked());
+    await user.keyboard("c");
+    expect(option(/Il mutuante/)).toBeChecked();
+    await user.keyboard("{Shift>}B{/Shift}");
+    expect(option(/La banca d'Italia/)).toBeChecked();
+    await user.keyboard("1");
+    expect(option(/Il mutuatario/)).toBeChecked();
+    await user.keyboard("b{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(requests.some((r) => r.path.endsWith("/answers"))).toBe(true));
+    expect(requests.find((r) => r.path.endsWith("/answers"))?.body).toMatchObject({ choices: [2] });
+  });
+
+  it("adds and removes options by letter when several are right; a held key counts once", async () => {
+    const user = userEvent.setup();
+    mockApi([
+      ["POST", /\/review-sessions$/, ok(fixtures.session)],
+      ["GET", /\/review-sessions\/[^/]+\/next$/, ok({ ...choiceCard, card: { ...choiceCard.card, multiple: true } })],
+      ["GET", /\/courses\/[^/]+$/, ok({ id: course, title: "Diritto", language: "it" })],
+    ]);
+    renderApp(`/study/${course}?intent=LEARN`);
+    const checked = () => screen.getAllByRole("checkbox").map((b) => (b as HTMLInputElement).checked);
+
+    await screen.findAllByRole("checkbox");
+    await user.keyboard("a");
+    await user.keyboard("{c>3/}");
+    expect(checked()).toEqual([true, false, true]);
+    await user.keyboard("a");
+    expect(checked()).toEqual([false, false, true]);
+  });
 });
