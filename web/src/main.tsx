@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App, createQueryClient, preloadPages } from "./app/App";
 import { preloadAccount, reloadAfterUpdate, startAtDashboard } from "./app/entry";
+import { watchForUpdates } from "./app/update";
 import "./styles.css";
 import "./dashboard.css";
 import "./polish.css";
@@ -13,6 +14,7 @@ import { applyTheme, getTheme } from "./theme";
 applyTheme(getTheme());
 registerServiceWorker();
 reloadAfterUpdate();
+watchForUpdates();
 startAtDashboard();
 
 const queryClient = createQueryClient();

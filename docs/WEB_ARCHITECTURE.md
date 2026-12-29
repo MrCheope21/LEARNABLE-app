@@ -118,6 +118,12 @@ This is not the phone UI stretched out.
   introduction); 1–4 give Again/Hard/Good/Easy when a grade is needed or when disputing one.
   All controls are real buttons, links and labelled fields.
 
+- **Updates:** the service worker opens the kept copy of the app when the server is slow, and a tab
+  can stay open for days, so a page can run an older version than the published one. It asks the
+  service worker for the current one when it opens and when it is looked at again (at most every 10
+  minutes) and loads it the next time another page is opened, before that page starts
+  (`src/app/update.tsx`, `public/sw.js`).
+
 ## 6. Secrets: nothing server-side reaches the browser
 
 Anything in the bundle is public. So:

@@ -12,6 +12,7 @@ import { OfflinePage } from "../features/offline/OfflinePage";
 import { AppShell } from "./AppShell";
 import { quietly } from "./entry";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { UpdateGate } from "./update";
 
 // The dashboard ships with the app. These pages are where people go from there: fetched as soon as
 // the first screen is up (preloadPages), so opening one doesn't wait for its code.
@@ -82,9 +83,10 @@ function CourseMaterialRoute() {
 }
 
 export function AppRoutes() {
-  const { pathname } = useLocation();
   return (
     <I18nProvider>
+      <UpdateGate>
+      {(pathname) => (
       <ErrorBoundary resetKey={pathname}>
       <Suspense fallback={<div className="state" role="status" aria-busy="true" />}>
       <Routes>
@@ -94,6 +96,8 @@ export function AppRoutes() {
       </Routes>
       </Suspense>
       </ErrorBoundary>
+      )}
+      </UpdateGate>
     </I18nProvider>
   );
 }

@@ -59,11 +59,12 @@ export function Answer({
           multiple={card.multiple ?? false}
           picked={s.picked}
           onChange={s.setPicked}
+          onSubmit={() => void s.submit()}
           disabled={submitting}
         />
         <div className="choice-bar">
           <button type="button" className="primary composer-submit" disabled={!s.canSubmit || submitting} onClick={() => void s.submit()}>
-            {submitting ? t("study.evaluating") : t("choice.check")}
+            {submitting ? t("study.evaluating") : t("choice.check")} <kbd aria-hidden="true">Ctrl/⌘ Enter</kbd>
           </button>
         </div>
         <div className="answer-help" role="group" aria-label={t("study.helpGroup")}>

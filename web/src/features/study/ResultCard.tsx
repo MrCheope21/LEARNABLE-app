@@ -47,6 +47,11 @@ export function Result({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // Enter still held down from sending the answer: it must not skip past the result.
+      if (event.key === "Enter" && event.repeat) {
+        event.preventDefault();
+        return;
+      }
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT")) return;
       if (gradeMode && ["1", "2", "3", "4"].includes(event.key)) {

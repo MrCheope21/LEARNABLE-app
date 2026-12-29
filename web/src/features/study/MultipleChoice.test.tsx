@@ -88,4 +88,28 @@ describe("multiple choice", () => {
     const sent = requests.find((r) => r.path.endsWith("/answers"));
     expect(sent?.body).toMatchObject({ choices: [1] });
   });
+
+  it.each([
+    ["⌘", "{Meta>}{Enter}{/Meta}"],
+    ["Ctrl", "{Control>}{Enter}{/Control}"],
+  ])("sends the picked option with %s+Enter, and nothing while none is picked", async (_, keys) => {
+    const user = userEvent.setup();
+    const { requests } = mockApi([
+      ["POST", /\/review-sessions$/, ok(fixtures.session)],
+      ["GET", /\/review-sessions\/[^/]+\/next$/, sequence(choiceCard, fixtures.card_done)],
+      ["POST", /\/review-sessions\/[^/]+\/answers$/, ok(fixtures.answer_result)],
+      ["POST", /\/review-sessions\/[^/]+\/end$/, ok(fixtures.session)],
+      ["GET", /\/courses\/[^/]+$/, ok({ id: course, title: "Diritto", language: "it" })],
+    ]);
+    renderApp(`/study/${course}?intent=LEARN`);
+    const answers = () => requests.filter((r) => r.path.endsWith("/answers"));
+
+    const option = await screen.findByRole("radio", { name: /Il mutuatario/ });
+    await user.keyboard(keys);
+    expect(answers()).toHaveLength(0);
+    await user.click(option);
+    await user.keyboard(keys);
+    await waitFor(() => expect(answers()).toHaveLength(1));
+    expect(answers()[0]?.body).toMatchObject({ choices: [1] });
+  });
 });

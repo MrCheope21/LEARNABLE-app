@@ -186,11 +186,12 @@ function OfflineChoices({
         multiple={choices.filter((c) => c.correct).length > 1}
         picked={picked}
         onChange={setPicked}
+        onSubmit={check}
         disabled={checked !== null}
       />
       {checked === null ? (
         <button type="button" className="primary" disabled={picked.length === 0} onClick={check}>
-          {t("choice.check")}
+          {t("choice.check")} <kbd aria-hidden="true">Ctrl/⌘ Enter</kbd>
         </button>
       ) : (
         <>

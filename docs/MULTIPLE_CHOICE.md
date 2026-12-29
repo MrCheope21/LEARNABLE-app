@@ -6,7 +6,8 @@ An item with `choices` (2-8 options, `[{"text", "correct"}]`, at least one corre
 alike) has `answer_format = "CHOICE"`. With one correct option the student picks it (radio
 buttons); with several they pick exactly those (check boxes). The options are shown in a
 random order drawn each time the question is shown (the result keeps that order and its
-letters); which are correct is never sent before answering.
+letters); which are correct is never sent before answering. Keys 1-8 pick an option, Ctrl/⌘+Enter
+sends the answer.
 
 ## Grading, without AI
 

@@ -70,17 +70,28 @@ export async function quietly(load: () => Promise<unknown>): Promise<void> {
   }
 }
 
-/** A page opened before an update asks for files that no longer exist: load the new version, at
- * most once a minute, so a file that is really missing can't reload forever. */
+/** Whether the app may load itself again for an update: at most once a minute, so a version that
+ * can't be loaded doesn't reload forever. */
+export function mayReloadForUpdate(): boolean {
+  try {
+    return Date.now() - Number(sessionStorage.getItem(LAST_RECOVERY)) >= 60_000;
+  } catch {
+    return false; // Without storage there is no way to tell a loop.
+  }
+}
+
+export function reloadForUpdate(): void {
+  try {
+    sessionStorage.setItem(LAST_RECOVERY, String(Date.now()));
+  } catch {
+    return;
+  }
+  reloadHere();
+}
+
+/** A page opened before an update asks for files that no longer exist: load the new version. */
 export function reloadAfterUpdate(): void {
   window.addEventListener("vite:preloadError", () => {
-    if (preloading > 0 || !navigator.onLine) return;
-    try {
-      if (Date.now() - Number(sessionStorage.getItem(LAST_RECOVERY)) < 60_000) return;
-      sessionStorage.setItem(LAST_RECOVERY, String(Date.now()));
-    } catch {
-      return; // Without storage there is no way to tell a loop.
-    }
-    reloadHere();
+    if (preloading === 0 && navigator.onLine && mayReloadForUpdate()) reloadForUpdate();
   });
 }

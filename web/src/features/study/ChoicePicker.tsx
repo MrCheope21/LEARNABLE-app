@@ -18,8 +18,8 @@ export function drawOrder(count: number): number[] {
 
 /**
  * A multiple-choice question's options, in the drawn `order`, as radio buttons (one correct
- * option) or check boxes (several). Keys 1-8 pick an option. `picked` holds positions in the
- * stored list.
+ * option) or check boxes (several). Keys 1-8 pick an option, Ctrl/⌘+Enter sends the answer.
+ * `picked` holds positions in the stored list.
  */
 export function ChoicePicker({
   questionId,
@@ -28,6 +28,7 @@ export function ChoicePicker({
   multiple,
   picked,
   onChange,
+  onSubmit,
   disabled,
 }: {
   questionId: string;
@@ -36,6 +37,7 @@ export function ChoicePicker({
   multiple: boolean;
   picked: number[];
   onChange: (picked: number[]) => void;
+  onSubmit: () => void;
   disabled?: boolean;
 }) {
   const { t } = useI18n();
@@ -46,6 +48,11 @@ export function ChoicePicker({
   };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault(); // not also a click on the focused button
+        if (!disabled && !event.repeat && picked.length > 0) onSubmit();
+        return;
+      }
       if (event.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) && event.target.getAttribute("type") !== "radio" && event.target.getAttribute("type") !== "checkbox") return;
       const n = Number(event.key);
       if (Number.isInteger(n) && n >= 1 && n <= order.length) {

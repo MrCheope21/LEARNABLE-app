@@ -4,12 +4,14 @@
  * - Pages (navigations): network first, but a server that takes more than SHELL_WAIT_MS isn't waited
  *   for: the cached app shell opens meanwhile. Without a network the shell opens too, and shows
  *   its own "you're offline" notice.
+ *   An open page can ask for the current version ("renew-shell") and learn that it runs an older one
+ *   (src/app/update.tsx).
  * - Fingerprinted files under /assets/ never change: cache first.
  * - Everything else of ours (icons, manifest): network first, cache as a fallback.
  *
  * Bump VERSION to drop old caches after a change to this file.
  */
-const VERSION = "v3";
+const VERSION = "v4";
 const SHELL_WAIT_MS = 800;
 const CACHE = `learnable-${VERSION}`;
 const SHELL = ["/", "/manifest.json", "/favicon.svg", "/icons/icon-192.png"];
@@ -32,18 +34,35 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+const filesOf = (html) => [...new Set(html.match(/\/assets\/[^"']+/g) || [])];
+
 /** Keeps a page as the shell that opens without a network, once its own files are kept too: a
  * shell whose files are gone would open blank. */
 async function keepShell(response) {
   if (!(response.headers.get("content-type") || "").includes("text/html")) return;
   const html = await response.clone().text();
-  const files = [...new Set(html.match(/\/assets\/[^"']+/g) || [])];
+  const files = filesOf(html);
   const cache = await caches.open(CACHE);
   const missing = [];
   for (const file of files) if (!(await cache.match(file))) missing.push(file);
   await cache.addAll(missing);
   await cache.put("/", response);
 }
+
+/** Fetches the server's page, keeps it, and returns the files it names. */
+async function renewShell() {
+  const response = await fetch("/", { cache: "no-cache" });
+  if (!response.ok) return [];
+  const html = await response.clone().text();
+  await keepShell(response);
+  return filesOf(html);
+}
+
+self.addEventListener("message", (event) => {
+  const reply = event.ports[0];
+  if (!event.data || event.data.type !== "renew-shell" || !reply) return;
+  event.waitUntil(renewShell().then((files) => reply.postMessage({ files }), () => undefined));
+});
 
 function put(request, response) {
   if (response && response.ok && response.type === "basic") {
