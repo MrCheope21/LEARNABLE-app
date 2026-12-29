@@ -18,7 +18,8 @@ export function drawOrder(count: number): number[] {
 
 /**
  * A multiple-choice question's options, in the drawn `order`, as radio buttons (one correct
- * option) or check boxes (several). Keys 1-8 pick an option, Ctrl/⌘+Enter sends the answer.
+ * option) or check boxes (several). The letter on screen (A-H) or its number (1-8) picks an
+ * option, Ctrl/⌘+Enter sends the answer.
  * `picked` holds positions in the stored list.
  */
 export function ChoicePicker({
@@ -54,10 +55,11 @@ export function ChoicePicker({
         return;
       }
       if (event.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) && event.target.getAttribute("type") !== "radio" && event.target.getAttribute("type") !== "checkbox") return;
-      const n = Number(event.key);
-      if (Number.isInteger(n) && n >= 1 && n <= order.length) {
+      if (event.metaKey || event.ctrlKey || event.altKey) return; // copy, select all, switch tab
+      const position = event.key.length === 1 ? Math.max("12345678".indexOf(event.key), LETTERS.indexOf(event.key.toUpperCase())) : -1;
+      if (position >= 0 && position < order.length) {
         event.preventDefault();
-        toggle(order[n - 1] as number);
+        if (!event.repeat) toggle(order[position] as number);
       }
     };
     window.addEventListener("keydown", onKey);
