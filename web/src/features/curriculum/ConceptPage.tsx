@@ -6,6 +6,7 @@ import { ApiError, type Schemas } from "../../api/client";
 import { concepts, learningItems, progress, reorder, type ConceptAction } from "../../api/endpoints";
 import { EditableTitle } from "../../components/EditableTitle";
 import { HelpTip } from "../../components/HelpTip";
+import { FormatBadge } from "../../components/FormatBadge";
 import { PriorityBadge, PrioritySelect } from "../../components/PriorityBadge";
 import { Tooltip } from "../../components/Tooltip";
 import { studyLink } from "../study/studyLink";
@@ -235,6 +236,7 @@ function ItemList({ items, conceptId, courseId }: { items: Schemas["LearningItem
             <div className="title-row item-head">
               <h3 className="item-title">{item.title}</h3>
               <PriorityBadge priority={item.priority} />
+              <FormatBadge format={item.answer_format} />
             </div>
             {item.objective && <p className="hint">{item.objective}</p>}
             <p className="reading">{item.expected_knowledge}</p>

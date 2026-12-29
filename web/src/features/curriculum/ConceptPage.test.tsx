@@ -59,4 +59,25 @@ describe("concept activation", () => {
     // Polled while GENERATING, stopped when READY.
     expect(requests.filter((r) => r.method === "GET" && r.path === `/api/v1/concepts/${concept.id}`).length).toBeGreaterThanOrEqual(2);
   });
+
+  it("says next to each question whether it is open or multiple choice", async () => {
+    const [first] = newItems;
+    mockApi([
+      ["GET", /\/concepts\/[^/]+$/, ok(notStudied)],
+      ["GET", /\/concepts\/[^/]+\/learning-items$/, ok([
+        { ...first, id: "open", title: "Why a deposit?", answer_format: "TEXT" },
+        { ...first, id: "closed", title: "How much?", answer_format: "CHOICE", choices: [{ text: "1", correct: true }, { text: "2", correct: false }] },
+      ])],
+      ["GET", /\/courses\/[^/]+\/progress$/, ok(fixtures.progress)],
+      ["GET", /\/courses\/[^/]+$/, ok({ id: concept.course_id, title: "Diritto bancario" })],
+      ["GET", /\/courses\/[^/]+\/outline$/, ok(fixtures.outline)],
+      ["GET", /\/concepts\/[^/]+\/consolidation$/, ok({ ...plan, concept_active: false })],
+    ]);
+    renderApp(`/courses/${concept.course_id}/concepts/${concept.id}`);
+
+    const head = (title: string) => screen.getByRole("heading", { name: title }).parentElement;
+    await screen.findByRole("heading", { name: "Why a deposit?" });
+    expect(head("Why a deposit?")).toHaveTextContent("Open question");
+    expect(head("How much?")).toHaveTextContent("Multiple choice");
+  });
 });

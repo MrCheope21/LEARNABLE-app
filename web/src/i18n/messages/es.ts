@@ -1323,6 +1323,7 @@ export const es: Messages = {
   "choice.right": "¡Correcto!",
   "choice.rightAnswer": "Respuesta correcta",
   "choice.badge": "Opción múltiple",
+  "choice.openBadge": "Pregunta abierta",
   "choice.editorTitle": "Opción múltiple",
   "choice.enable": "Se responde eligiendo entre opciones",
   "choice.editorHint": "De 2 a 8 opciones; marca la correcta (o las correctas). Se muestran en distinto orden y se comprueban sin IA.",

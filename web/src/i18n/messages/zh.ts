@@ -1324,6 +1324,7 @@ export const zh: Messages = {
   "choice.right": "正确！",
   "choice.rightAnswer": "正确答案",
   "choice.badge": "选择题",
+  "choice.openBadge": "开放题",
   "choice.editorTitle": "选择题",
   "choice.enable": "通过从选项中选择来作答",
   "choice.editorHint": "2 到 8 个选项；勾选正确的一个（或多个）。选项会打乱顺序显示，并在不使用 AI 的情况下检查。",
