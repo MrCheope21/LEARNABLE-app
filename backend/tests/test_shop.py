@@ -663,16 +663,15 @@ def test_nothing_is_locked_while_the_provider_is_asked(
 ):
     """A provider that takes twenty seconds must not stop everybody else's answers."""
     buyer = auth_headers("buyer@example.com")
-    real, writing = gateway.create_checkout, []
+    real, open_transactions = gateway.create_checkout, []
 
     def slow(**kwargs):
-        writing.append(db_session.in_transaction() and bool(db_session.new or db_session.dirty))
-        writing.append(db_session.connection().connection.in_transaction)
+        open_transactions.append(db_session.in_transaction())
         return real(**kwargs)
 
     gateway.create_checkout = slow
     assert _buy(client, buyer, paid_listing).status_code == 200
-    assert writing == [False, False]
+    assert open_transactions == [False]
 
 
 def test_a_payment_that_could_not_start_leaves_nothing_open(
