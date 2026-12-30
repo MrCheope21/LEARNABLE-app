@@ -83,6 +83,7 @@ function ProposalEditor({ proposal }: { proposal: Schemas["CurriculumProposalRea
   });
   const reject = useMutation({ mutationFn: () => curriculum.reject(proposal.id), onSuccess: done });
 
+  const readUpTo = proposal.passages_before + proposal.passages_used;
   const empty = chapters ? chapters.length === 0 : topics.length === 0;
 
   const accept = () => {
@@ -99,7 +100,8 @@ function ProposalEditor({ proposal }: { proposal: Schemas["CurriculumProposalRea
       <section className="card">
         {proposal.passages_used < proposal.passages_total && (
           <p className="banner info">
-            {t("prop.longMaterial", { used: proposal.passages_used, total: proposal.passages_total })}
+            {t("prop.longMaterial", { from: proposal.passages_before + 1, to: readUpTo, total: proposal.passages_total })}{" "}
+            {readUpTo < proposal.passages_total && t("prop.longMaterialMore", { button: t("chapter.analyze") })}
           </p>
         )}
         {proposal.dropped_concepts > 0 && (

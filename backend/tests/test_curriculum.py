@@ -194,6 +194,108 @@ def test_material_over_the_context_budget_is_cut_and_reported(client, course, ai
     assert sum(len(p.text) for p in sent) <= 2_000 or len(sent) == 1
 
 
+def _accept(client, headers, proposal):
+    chapters = [
+        {
+            "title": c["title"],
+            "topics": [
+                {
+                    "title": t["title"],
+                    "concepts": [
+                        {
+                            "title": k["title"],
+                            "source_chunk_ids": [s["chunk_id"] for s in k["sources"]],
+                        }
+                        for k in t["concepts"]
+                    ],
+                }
+                for t in c["topics"]
+            ],
+        }
+        for c in proposal["chapters"]
+    ]
+    done = client.post(
+        f"/api/v1/curriculum-proposals/{proposal['id']}/apply",
+        json={"chapters": chapters},
+        headers=headers,
+    )
+    assert done.status_code == 201, done.text
+
+
+def _long_material(client, headers, course_id):
+    paragraphs = [f"Paragrafo {i}. " + "Il credito bancario e regolato. " * 35 for i in range(6)]
+    document_id = upload(client, headers, course_id, "lungo.txt", "\n\n".join(paragraphs).encode())
+    app.dependency_overrides[get_max_context_chars] = lambda: 2_000
+    return document_id
+
+
+def test_long_material_is_analyzed_one_part_after_the_other(client, course, ai_provider):
+    headers, course_id = course
+    document_id = _long_material(client, headers, course_id)
+
+    seen: list[str] = []
+    for _ in range(20):
+        response, proposal = generate(client, headers, course_id)
+        assert response.status_code == 202
+        assert proposal["passages_before"] == len(seen)
+        part = [p.text for p in ai_provider.curriculum_requests[-1].passages]
+        assert not set(part) & set(seen)
+        seen += part
+        _accept(client, headers, proposal)
+        document = client.get(f"/api/v1/documents/{document_id}", headers=headers).json()
+        if len(seen) == proposal["passages_total"]:
+            break
+        assert document["analyzed_at"] is None  # there is more to read
+    assert len(ai_provider.curriculum_requests) > 1
+    assert "Paragrafo 5." in " ".join(seen)
+    assert document["analyzed_at"] is not None
+    response, _ = generate(client, headers, course_id)
+    assert response.json()["details"]["reason"] == "no_new_material"
+
+    # Asked for again, it starts over, one part after the other like the first time.
+    _, again = generate(client, headers, course_id, {"document_ids": [document_id]})
+    assert again["passages_before"] == 0
+    _accept(client, headers, again)
+    _, rest = generate(client, headers, course_id)
+    assert rest["passages_before"] == again["passages_used"]
+
+
+def test_a_part_whose_proposal_is_turned_down_is_proposed_again(client, course, ai_provider):
+    headers, course_id = course
+    _long_material(client, headers, course_id)
+    _, proposal = generate(client, headers, course_id)
+    client.post(f"/api/v1/curriculum-proposals/{proposal['id']}/reject", headers=headers)
+    generate(client, headers, course_id)
+    first, second = ai_provider.curriculum_requests
+    assert [p.text for p in first.passages] == [p.text for p in second.passages]
+
+
+def test_a_part_with_nothing_to_learn_does_not_hold_up_the_rest(client, course, ai_provider):
+    """An index or a preface: the next analysis goes on from where it ends."""
+    headers, course_id = course
+    _long_material(client, headers, course_id)
+    empty = MockAIProvider(
+        curriculum=CurriculumOutput.model_validate({"context_sufficient": False, "chapters": []})
+    )
+    app.dependency_overrides[get_ai_provider] = lambda: empty
+    _, proposal = generate(client, headers, course_id)
+    assert proposal["status"] == "INSUFFICIENT_CONTEXT"
+    app.dependency_overrides[get_ai_provider] = lambda: ai_provider
+    _, proposal = generate(client, headers, course_id)
+    assert proposal["passages_before"] == len(empty.curriculum_requests[0].passages)
+
+
+def test_material_analyzed_in_full_can_be_analyzed_again_from_the_start(
+    client, course, ai_provider
+):
+    headers, course_id = course
+    document_id = upload(client, headers, course_id)
+    _, proposal = generate(client, headers, course_id)
+    _accept(client, headers, proposal)
+    _, again = generate(client, headers, course_id, {"document_ids": [document_id]})
+    assert (again["passages_before"], again["passages_used"]) == (0, 2)
+
+
 def test_only_one_generation_at_a_time_and_interrupted_ones_expire(client, course, db_session):
     headers, course_id = course
     upload(client, headers, course_id)

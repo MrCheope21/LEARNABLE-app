@@ -1384,7 +1384,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Publish */
+        /**
+         * Publish
+         * @description The new version is published at once; the people who have the course get it right after,
+         *     one course at a time.
+         */
         post: operations["publish_api_v1_courses__course_id__marketplace_publish_post"];
         delete?: never;
         options?: never;
@@ -2372,7 +2376,8 @@ export interface paths {
         put?: never;
         /**
          * Stripe Webhook
-         * @description Called by Stripe, not by a browser: no session, the signature is the proof.
+         * @description Called by Stripe, not by a browser: no session, the signature is the proof. Not async:
+         *     giving a course writes all of it, and the event loop serves everybody.
          */
         post: operations["stripe_webhook_api_v1_payments_stripe_webhook_post"];
         delete?: never;
@@ -3826,6 +3831,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Passages Before */
+            passages_before: number;
             /** Passages Total */
             passages_total: number;
             /** Passages Used */
