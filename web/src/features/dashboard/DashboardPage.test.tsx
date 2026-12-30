@@ -225,6 +225,7 @@ describe("dashboard", () => {
   it("signing out clears cached data and saved drafts", async () => {
     const user = userEvent.setup();
     localStorage.setItem("learnable.draft.question.q1", "private answer");
+    localStorage.setItem("recallable.offline.packs", JSON.stringify({ c1: { title: "Diritto bancario" } }));
     mockApi([
       ["GET", /\/dashboard$/, ok(dashboardData())],
       ["GET", /\/auth\/me$/, ok(me)],
@@ -234,6 +235,7 @@ describe("dashboard", () => {
     await user.click(await screen.findByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
     expect(localStorage.getItem("learnable.draft.question.q1")).toBeNull();
+    expect(localStorage.getItem("recallable.offline.packs")).toBe("{}");
     expect(localStorage.getItem("learnable.accessToken")).toBeNull();
     expect(screen.queryByText("Diritto tributario")).not.toBeInTheDocument();
   });

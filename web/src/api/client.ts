@@ -1,39 +1,13 @@
 import createClient, { type Middleware } from "openapi-fetch";
 import type { MessageKey } from "../i18n/messages/en";
 import type { components, paths } from "./schema";
+import { API_BASE_URL, renewSignIn, tokenStore } from "./token";
 
 /** Every API model, generated from the backend's OpenAPI schema (npm run gen:api). */
 export type Schemas = components["schemas"];
 
-/** Unset means "same origin" (the dev server proxies /api to the backend). */
-export const API_BASE_URL = import.meta.env.LEARNABLE_PUBLIC_API_BASE_URL || window.location.origin;
-
-const TOKEN_KEY = "learnable.accessToken";
+export { API_BASE_URL, tokenStore };
 export const SESSION_EXPIRED_EVENT = "learnable:session-expired";
-
-/**
- * The backend access token. It lives in localStorage so a reload keeps you signed in; it grants
- * access to this user's study data only, never to AI providers (those keys stay on the server).
- */
-export const tokenStore = {
-  get(): string | null {
-    try {
-      return localStorage.getItem(TOKEN_KEY);
-    } catch {
-      return null;
-    }
-  },
-  set(token: string): void {
-    localStorage.setItem(TOKEN_KEY, token);
-  },
-  clear(): void {
-    try {
-      localStorage.removeItem(TOKEN_KEY);
-    } catch {
-      // Storage unavailable: nothing to clear.
-    }
-  },
-};
 
 /** A failed API call, keeping the backend's error envelope (docs/API.md "Errors"). */
 export class ApiError extends Error {
@@ -54,6 +28,7 @@ const auth: Middleware = {
   onRequest({ request }) {
     const token = tokenStore.get();
     if (token) request.headers.set("Authorization", `Bearer ${token}`);
+    void renewSignIn();
     return request;
   },
 };
@@ -85,6 +60,7 @@ export async function rawRequest<T>(path: string, init: RequestInit): Promise<T>
   const headers = new Headers(init.headers);
   const token = tokenStore.get();
   if (token) headers.set("Authorization", `Bearer ${token}`);
+  void renewSignIn();
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
@@ -101,6 +77,7 @@ export async function downloadBlob(path: string): Promise<Blob> {
   const headers = new Headers();
   const token = tokenStore.get();
   if (token) headers.set("Authorization", `Bearer ${token}`);
+  void renewSignIn();
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, { headers });

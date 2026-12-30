@@ -29,15 +29,18 @@ import html
 import io
 import json
 import re
+import shutil
 import sqlite3
 import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
-from app.services.documents.extraction import ExtractionError, _check_archive
+from app.services.documents.extraction import ExtractionError, check_archive
 
 MAX_ROWS = 5000
+# Pictures of an Anki package held in memory while it is converted.
+MAX_MEDIA_BYTES = 80 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -85,7 +88,7 @@ def convert(filename: str, data: bytes) -> Converted:
         cards = _from_csv(data, "\t" if suffix == ".tsv" else None)
         kind = "spreadsheet"
     else:
-        _check_archive(data)
+        check_archive(data)
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             names = set(archive.namelist())
         if "xl/workbook.xml" in names:
@@ -335,6 +338,28 @@ def _deck_names(db: sqlite3.Connection) -> dict[int, str]:
         return {int(k): str(v.get("name", "")) for k, v in decks.items()}
 
 
+def read_media(archive: zipfile.ZipFile) -> dict[str, bytes]:
+    """The package's pictures by the name the notes use ("media" maps the numbered entries to
+    it), up to MAX_MEDIA_BYTES in all: a picture past that is left out, its note isn't."""
+    sizes = {entry.filename: entry.file_size for entry in archive.infolist()}
+    if not 0 < sizes.get("media", 0) <= MAX_MEDIA_BYTES:
+        return {}
+    try:
+        mapping = json.loads(archive.read("media"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return {}
+    media: dict[str, bytes] = {}
+    room = MAX_MEDIA_BYTES
+    for number, name in mapping.items() if isinstance(mapping, dict) else []:
+        size = sizes.get(str(number))
+        picture = str(name).lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
+        if size is None or not picture or size > room:
+            continue
+        media[str(name)] = archive.read(str(number))
+        room -= size
+    return media
+
+
 def _from_anki(data: bytes, names: set[str]) -> list[Card]:
     entry = next((n for n in ("collection.anki21", "collection.anki2") if n in names), None)
     if entry is None or ("collection.anki21b" in names and entry == "collection.anki2"):
@@ -344,21 +369,12 @@ def _from_anki(data: bytes, names: set[str]) -> list[Card]:
             "This Anki package uses the newest format. In Anki, export the deck again with "
             '"Support older Anki versions" ticked, then upload that file.'
         )
-    media: dict[str, bytes] = {}
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "collection.sqlite"
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            path.write_bytes(archive.read(entry))
-            # "media" maps the archive's numbered entries to the file names the notes use.
-            try:
-                mapping = json.loads(archive.read("media") or b"{}") if "media" in names else {}
-            except (json.JSONDecodeError, UnicodeDecodeError):
-                mapping = {}
-            for number, name in mapping.items() if isinstance(mapping, dict) else []:
-                if str(number) in names and str(name).lower().endswith(
-                    (".png", ".jpg", ".jpeg", ".webp")
-                ):
-                    media[str(name)] = archive.read(str(number))
+            with archive.open(entry) as packed, path.open("wb") as unpacked:
+                shutil.copyfileobj(packed, unpacked)
+            media = read_media(archive)
         try:
             db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
             try:

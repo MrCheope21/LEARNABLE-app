@@ -8,6 +8,7 @@ import { Icon } from "../../components/Icon";
 import { useLabels } from "../../components/useLabels";
 import { useI18n } from "../../i18n";
 import { CATEGORIES, LEVELS, STUDY_LEVELS } from "./labels";
+import { priceInCents } from "./price";
 
 export const MARKETPLACE_ANCHOR = "#marketplace-page";
 
@@ -65,14 +66,14 @@ function SalesPage({ courseId, courseTitle, listing }: { courseId: string; cours
   const [price, setPrice] = useState(() => (info.price_cents ? (info.price_cents / 100).toFixed(2) : ""));
   const [updateNote, setUpdateNote] = useState("");
   const payout = useQuery({ queryKey: ["payout"], queryFn: payments.payout });
-  const priceCents = Math.round((Number(price.replace(",", ".")) || 0) * 100);
+  const priceCents = priceInCents(price);
   const canCharge = Boolean(payout.data?.enabled && payout.data.ready);
   const [notice, setNotice] = useState<string | null>(null);
   const ids = useId();
 
   const payload = (): Info => ({
     ...info,
-    price_cents: canCharge ? Math.max(0, priceCents) : 0,
+    price_cents: canCharge ? (priceCents ?? 0) : 0,
     outcomes: outcomes
       .split("\n")
       .map((o) => o.trim())
@@ -114,7 +115,8 @@ function SalesPage({ courseId, courseTitle, listing }: { courseId: string; cours
   });
   const busy = save.isPending || publish.isPending || unpublish.isPending;
   const set = (patch: Partial<Info>) => setInfo((current) => ({ ...current, ...patch }));
-  const valid = info.title.trim() && info.description.trim();
+  // A price that can't be read is never sent: it would mean "free".
+  const valid = info.title.trim() && info.description.trim() && !(canCharge && priceCents === null);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -283,6 +285,7 @@ function PriceField({ payout, price, onPrice, ids }: { payout: Schemas["PayoutSt
     );
   }
   const money = (cents: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: "EUR" }).format(cents / 100);
+  const bad = priceInCents(price) === null;
   return (
     <div className="price-box">
       <label htmlFor={`${ids}-price`}>
@@ -290,8 +293,13 @@ function PriceField({ payout, price, onPrice, ids }: { payout: Schemas["PayoutSt
       </label>
       <div className="price-input">
         <span aria-hidden="true">€</span>
-        <input id={`${ids}-price`} inputMode="decimal" value={price} placeholder="0,00" maxLength={8} onChange={(e) => onPrice(e.target.value.replace(/[^0-9.,]/g, ""))} />
+        <input id={`${ids}-price`} inputMode="decimal" value={price} placeholder="0,00" maxLength={8} aria-invalid={bad} aria-describedby={bad ? `${ids}-price-bad` : undefined} onChange={(e) => onPrice(e.target.value.replace(/[^0-9.,]/g, ""))} />
       </div>
+      {bad && (
+        <p id={`${ids}-price-bad`} className="error" role="alert">
+          {t("sell.priceBad")}
+        </p>
+      )}
       <p className="hint">{t("sell.feeNote", { n: payout.fee_percent })}</p>
     </div>
   );

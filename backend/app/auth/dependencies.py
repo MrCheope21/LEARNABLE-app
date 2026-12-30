@@ -10,11 +10,11 @@ from app.models.user import User
 # HTTPBearer (not OAuth2PasswordBearer): login takes a JSON body, so there's no OAuth2 password
 # form for Swagger to post to — its "Authorize" dialog instead asks for the token directly.
 # auto_error=False so a missing header gets our 401 envelope rather than FastAPI's default.
-_bearer = HTTPBearer(auto_error=False)
+bearer = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> User:
     if credentials is None:

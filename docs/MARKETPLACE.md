@@ -10,7 +10,9 @@ One `MarketplaceListing` per course: the author's sales page (title, subtitle, d
 outcomes, audience, level, category, tags, price) and a **snapshot** of the course's study
 content (structure, questions, expected answers, priorities, reference drawings; never the
 uploaded documents, the author's answers or progress). `DRAFT` → `PUBLISHED` → `UNPUBLISHED`.
-Each publish is a new version; saving the sales page is not. At most 5000 questions.
+Each publish is a new version; saving the sales page is not. At most 10,000 questions.
+A new version is saved first, then given to the courses with access one at a time after the
+response (`bring_up_to_date`); one interrupted by a restart is finished by the recovery pass.
 
 ## 2. Before access
 
@@ -130,7 +132,11 @@ by the code.
   listing's detail).
 - **Discount codes**: per course, a percentage off (1-90), optionally with a maximum number of
   uses and an expiry. The buyer types the code before paying; the discounted price is never
-  under `PRICE_MIN_CENTS`. A use is counted when the payment is confirmed.
+  under `PRICE_MIN_CENTS`. A use is counted when the payment is confirmed; until
+  then an open payment page (60 minutes) holds one, so a code for ten people can't be used by
+  eleven.
+- **One payment page at a time**: starting again closes the buyer's earlier page for that course.
+  Should both be paid all the same, refunding one leaves the course.
 - **Refund**: from "Sales and payments" the author (or an administrator) refunds a sale in
   full: Stripe takes the money back from the author's account and returns the platform's fee,
   the course leaves the buyer's courses and the buyer is told.

@@ -57,6 +57,7 @@
     "chapters": null,
     "topics": null,
     "document_ids": [],
+    "passages_before": 0,
     "passages_used": 0,
     "passages_total": 0,
     "dropped_concepts": 0,
@@ -101,6 +102,7 @@
     "document_ids": [
       "636103df-6edf-4dab-8dc5-7a537118ff8c"
     ],
+    "passages_before": 0,
     "passages_used": 1,
     "passages_total": 1,
     "dropped_concepts": 0,

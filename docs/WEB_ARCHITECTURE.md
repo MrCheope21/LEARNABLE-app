@@ -147,8 +147,9 @@ Anything in the bundle is public. So:
   `DASHSCOPE_API_KEY`, `MOONSHOT_API_KEY`, `ZHIPU_API_KEY`, `AUTH_SECRET`, …), a public variable
   that looks secret, or a key-shaped string. It prints file and rule only.
 - The browser holds only the user's own backend access token (localStorage, so a reload keeps
-  you signed in). It grants access to that user's study data, never to an AI provider. Signing
-  out or a 401 clears it along with the whole query cache and every saved answer draft; signing
+  you signed in), renewed while the app is used (`src/api/token.ts`). It grants access to that user's study data, never to an AI provider. Signing
+  out or a 401 clears it along with the whole query cache, every saved answer draft and the courses downloaded
+  for offline study; signing
   in clears the cache again, so nothing from one account is shown to the next.
 
 ## 7. Running locally against the backend

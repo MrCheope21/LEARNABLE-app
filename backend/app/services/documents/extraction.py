@@ -26,8 +26,11 @@ from app.services.documents import pdf_layout
 from app.services.documents.blocks import IMAGE_MARKER, Block, Extraction
 
 MAX_PDF_PAGES = 3000
-# DOCX/PPTX are ZIP archives; these bound what a small upload may expand to (zip bombs).
-MAX_UNCOMPRESSED_BYTES = 500 * 1024 * 1024
+# DOCX, PPTX, XLSX and Anki packages are ZIP archives; these bound what a small upload may expand
+# to (zip bombs) on a server with little memory. Text is read whole and takes several times its
+# size once parsed; pictures and sounds hardly shrink, so they are about as large as the upload.
+MAX_TEXT_BYTES = 60 * 1024 * 1024
+MAX_UNCOMPRESSED_BYTES = 250 * 1024 * 1024
 MAX_ARCHIVE_ENTRIES = 20_000
 
 
@@ -91,14 +94,25 @@ def _as_utc(value: Any) -> datetime | None:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
-def _check_archive(data: bytes) -> None:
+def check_archive(data: bytes) -> None:
     try:
         with zipfile.ZipFile(BytesIO(data)) as archive:
             entries = archive.infolist()
     except zipfile.BadZipFile as exc:
         raise ExtractionError("This file is damaged and couldn't be opened.") from exc
+    # The sizes an archive declares can be trusted: `zipfile` never reads more than that.
     uncompressed = sum(entry.file_size for entry in entries)
-    if len(entries) > MAX_ARCHIVE_ENTRIES or uncompressed > MAX_UNCOMPRESSED_BYTES:
+    # Told apart mostly by how much they shrink: a name can say anything.
+    text = sum(
+        entry.file_size
+        for entry in entries
+        if entry.file_size > 3 * entry.compress_size or entry.filename.lower().endswith(".xml")
+    )
+    if (
+        len(entries) > MAX_ARCHIVE_ENTRIES
+        or uncompressed > MAX_UNCOMPRESSED_BYTES
+        or text > MAX_TEXT_BYTES
+    ):
         raise ExtractionError("This file is too large to process once uncompressed.")
 
 
@@ -226,7 +240,7 @@ def _markdown_blocks(text: str) -> list[Block]:
 
 
 def _extract_docx(data: bytes) -> Extraction:
-    _check_archive(data)
+    check_archive(data)
     try:
         document = open_docx(BytesIO(data))
     except Exception as exc:
@@ -299,7 +313,7 @@ def _table_row_text(cells: Iterable[str]) -> str:
 
 
 def _extract_pptx(data: bytes) -> Extraction:
-    _check_archive(data)
+    check_archive(data)
     try:
         presentation = Presentation(BytesIO(data))
     except Exception as exc:

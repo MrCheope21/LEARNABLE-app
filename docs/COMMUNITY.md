@@ -129,7 +129,7 @@ day's goal isn't reached. The pass runs in the API process every
 
 ```
 GET  /api/v1/push                # {enabled, public_key, devices, reminder_hour}
-POST /api/v1/push/subscribe      # {endpoint, keys: {p256dh, auth}}
+POST /api/v1/push/subscribe      # {endpoint (a known browser push service), keys: {p256dh, auth}}
 POST /api/v1/push/unsubscribe    # {endpoint}
 PUT  /api/v1/push/reminder       # {hour: 0-23 | null}
 POST /api/v1/push/test           # → {sent}

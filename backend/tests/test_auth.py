@@ -204,3 +204,67 @@ def test_a_username_can_be_set_changed_and_cleared_in_the_profile(client):
     assert patch("later_1").status_code == 200  # your own name isn't "taken"
     assert patch("").json()["username"] is None
     assert _login(client, "later_1").status_code == 401
+
+
+# --- Renewing the sign-in while the app is in use ---
+
+
+def _token(user_id, *, minutes_ago: int, signed_in_days_ago: int = 0, **claims) -> str:
+    now = datetime.now(UTC)
+    issued = now - timedelta(minutes=minutes_ago)
+    payload = {
+        "sub": str(user_id),
+        "ver": 0,
+        "type": "access",
+        "iat": issued,
+        "exp": issued + timedelta(minutes=60),
+        "auth": int((now - timedelta(days=signed_in_days_ago)).timestamp()),
+    } | claims
+    secret = get_settings().auth_secret.get_secret_value()
+    return jwt.encode(payload, secret, algorithm="HS256")
+
+
+def _claims(token: str) -> dict:
+    return jwt.decode(token, options={"verify_signature": False})
+
+
+def _refresh(client, token: str):
+    return client.post("/api/v1/auth/refresh", headers=_bearer(token))
+
+
+def test_a_sign_in_still_valid_is_renewed(client):
+    user_id = _register(client, "renew@example.com").json()["id"]
+    old = _token(user_id, minutes_ago=40)
+    renewed = _refresh(client, old)
+    assert renewed.status_code == 200
+    new = renewed.json()["access_token"]
+    assert _claims(new)["exp"] - _claims(old)["exp"] >= 39 * 60
+    assert client.get("/api/v1/auth/me", headers=_bearer(new)).status_code == 200
+
+
+def test_an_expired_or_retired_sign_in_is_not_renewed(client):
+    user_id = _register(client, "late@example.com").json()["id"]
+    assert _refresh(client, _token(user_id, minutes_ago=61)).status_code == 401
+    # From before a password change.
+    assert _refresh(client, _token(user_id, minutes_ago=1, ver=7)).status_code == 401
+    assert client.post("/api/v1/auth/refresh").status_code == 401
+
+
+def test_renewing_does_not_last_for_ever(client):
+    """Renewal keeps the moment of the real sign-in: after AUTH_SESSION_MAX_DAYS the password
+    is asked again, so a stolen token can't be kept alive for good."""
+    user_id = _register(client, "month@example.com").json()["id"]
+    recent = _token(user_id, minutes_ago=40, signed_in_days_ago=29)
+    renewed = _refresh(client, recent).json()["access_token"]
+    assert _claims(renewed)["auth"] == _claims(recent)["auth"]
+    assert (
+        _refresh(client, _token(user_id, minutes_ago=40, signed_in_days_ago=31)).status_code == 401
+    )
+
+
+def test_a_token_from_before_renewal_existed_counts_from_its_issue(client):
+    user_id = _register(client, "before@example.com").json()["id"]
+    old = _token(user_id, minutes_ago=40, auth=None)
+    renewed = _refresh(client, old)
+    assert renewed.status_code == 200
+    assert _claims(renewed.json()["access_token"])["auth"] == _claims(old)["iat"]

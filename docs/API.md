@@ -119,7 +119,7 @@ Failed documents are kept in the repository, not dropped.
 |---|---|
 | 202 | stored; processing started |
 | 409 `conflict` | this exact file is already in this Course; `details.document_id` is the existing one |
-| 413 `payload_too_large` | over `MAX_UPLOAD_MB` (default 50) |
+| 413 `payload_too_large` | over `MAX_UPLOAD_MB` (default 50; administrators `ADMIN_MAX_UPLOAD_MB`) |
 | 415 `unsupported_media_type` | empty, or not a supported type |
 
 - **Supported types**: PDF, DOCX, PPTX, TXT, Markdown, and images (PNG/JPEG/TIFF/HEIC).
@@ -180,8 +180,9 @@ what the user sends, and every new Concept starts `NOT_STUDIED`: nothing is acti
 ### Only new material, by default
 
 Without `document_ids`, a generation sends the scope's `READY` documents whose `analyzed_at` is
-`null`: what was added or moved since the last applied proposal. Applying marks the documents
-that were sent in full as analyzed. So the AI never re-reads the whole Chapter:
+`null`: what was added or moved since the last applied proposal, and what a long document still
+has to be read (each generation reads the next `AI_MAX_CONTEXT_CHARS`). Applying marks the
+documents read to the end as analyzed. So the AI never re-reads the whole Chapter:
 
 | Change by the user | What happens |
 |---|---|
@@ -219,7 +220,7 @@ Poll `GET /curriculum-proposals/{id}` until the status is one of:
 | `APPLIED` | the user applied it |
 
 **`CurriculumProposalRead`**: `id, course_id, chapter_id, status, error_message, chapters,
-topics, document_ids, passages_used, passages_total, dropped_concepts, ai_provider, ai_model,
+topics, document_ids, passages_before, passages_used, passages_total, dropped_concepts, ai_provider, ai_model,
 ai_model_version, prompt_version, created_at, updated_at, applied_at`.
 
 - A topic is `{title, description, existing_topic_id, concepts}`; a concept is `{title,
@@ -233,8 +234,10 @@ ai_model_version, prompt_version, created_at, updated_at, applied_at`.
 - **Every proposed Concept cites at least one passage that was actually sent.** Other citations
   are removed; Concepts left with none are dropped and counted in `dropped_concepts`. References
   to existing Topics/Concepts the AI wasn't shown are treated as new.
-- `passages_used < passages_total`: the material exceeded `AI_MAX_CONTEXT_CHARS`; only the
-  documents in `document_ids` were sent in full and get marked analyzed on apply.
+- `passages_used < passages_total`: the material exceeds `AI_MAX_CONTEXT_CHARS`, and this
+  proposal covers the passages from `passages_before + 1` to `passages_before + passages_used`.
+  Applying it moves the starting point on: generate again for the next part. Rejecting it doesn't.
+  Only the documents in `document_ids` have been read to the end, and get marked analyzed.
 - `ai_provider` is the provider that actually answered, which is a fallback when the primary
   was down (see AI.md).
 
@@ -604,7 +607,7 @@ POST   /api/v1/auth/password-reset/request   # {"email"} → 202, same answer fo
 POST   /api/v1/auth/password-reset/confirm   # {"token", "new_password"} → 204
 POST   /api/v1/auth/change-password          # {"current_password", "new_password"} → Token
 POST   /api/v1/auth/delete-account           # {"password"} → 204; deletes the account and all it owns
-POST   /api/v1/auth/refresh     # not yet implemented
+POST   /api/v1/auth/refresh                  # a valid token → a fresh Token
 POST   /api/v1/auth/logout      # not yet implemented (sign-out is client-side)
 ```
 
@@ -612,6 +615,8 @@ POST   /api/v1/auth/logout      # not yet implemented (sign-out is client-side)
 - Passwords: 12–128 characters at registration; whitespace is significant.
 - Wrong password and unknown email return the identical 401, in equal time.
 - Access tokens: HS256 JWT, 60-minute expiry by default (`AUTH_ACCESS_TOKEN_EXPIRE_MINUTES`).
+  The app renews its token while it is used (`refresh`), for at most `AUTH_SESSION_MAX_DAYS` (30)
+  from the sign-in; then the password is asked again.
 - **Forgot password.** `request` always answers 202 with the same message, so it can't reveal
   who is registered. For a real account it emails a link (`PUBLIC_APP_URL/reset-password?token=`)
   that works once, for `PASSWORD_RESET_TTL_MINUTES` (30); a newer link retires older ones; at

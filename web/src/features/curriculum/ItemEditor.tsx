@@ -2,7 +2,9 @@ import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import type { Schemas } from "../../api/client";
 import { learningItems } from "../../api/endpoints";
+import { PRIORITIES } from "../../components/PriorityBadge";
 import { ErrorBanner } from "../../components/QueryState";
+import { useLabels } from "../../components/useLabels";
 import { useI18n } from "../../i18n";
 
 type Item = Schemas["LearningItemRead"];
@@ -10,6 +12,7 @@ type Item = Schemas["LearningItemRead"];
 /** Edits the item's title, wordings, expected answer and key points. Memory state is kept. */
 export function ItemEditor({ item, onSaved }: { item: Item; onSaved: () => void }) {
   const { t } = useI18n();
+  const { priorityLabel } = useLabels();
   const [title, setTitle] = useState(item.title);
   const [wordings, setWordings] = useState(item.questions.map((q) => ({ id: q.id as string | null, text: q.text })));
   const [removed, setRemoved] = useState<string[]>([]);
@@ -150,9 +153,11 @@ export function ItemEditor({ item, onSaved }: { item: Item; onSaved: () => void 
       <label>
         {t("priority.label")}
         <select value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
-          <option value={1}>{t("q.prio1")}</option>
-          <option value={2}>{t("q.prio2")}</option>
-          <option value={3}>{t("q.prio3")}</option>
+          {PRIORITIES.map((p) => (
+            <option key={p} value={p}>
+              {priorityLabel[p]}
+            </option>
+          ))}
         </select>
       </label>
       <label>

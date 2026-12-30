@@ -58,6 +58,17 @@ export function useDictation(language: string, onFinal: (text: string) => void) 
 
   const stop = useCallback(() => recognition.current?.stop(), []);
 
+  /** Stops at once and ignores anything still being recognised. */
+  const cancel = useCallback(() => {
+    const current = recognition.current;
+    if (!current) return;
+    recognition.current = null;
+    current.onresult = current.onend = current.onerror = null;
+    current.abort();
+    setListening(false);
+    setInterim("");
+  }, []);
+
   const start = useCallback(() => {
     const Recognizer = recognitionConstructor();
     if (!Recognizer || recognition.current) return;
@@ -91,7 +102,7 @@ export function useDictation(language: string, onFinal: (text: string) => void) 
     next.start();
   }, [language, t]);
 
-  useEffect(() => () => recognition.current?.abort(), []);
+  useEffect(() => cancel, [cancel]);
 
-  return { supported, listening, interim, error, start, stop };
+  return { supported, listening, interim, error, start, stop, cancel };
 }

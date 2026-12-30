@@ -30,9 +30,16 @@ export function useAnswerDictation(language: string, questionId: string, context
       void client.invalidateQueries({ queryKey: statusKey });
     },
   });
-  // A recording belongs to the question it was made for.
-  const cancel = server.cancel;
-  useEffect(() => cancel, [questionId, cancel]);
+  // What is said belongs to the question it was said for.
+  const cancelServer = server.cancel;
+  const cancelBrowser = browser.cancel;
+  useEffect(
+    () => () => {
+      cancelServer();
+      cancelBrowser();
+    },
+    [questionId, cancelServer, cancelBrowser],
+  );
 
   const recording = server.listening || server.transcribing;
   const onServer = recording || (status.data?.available === true && canRecord() && !serverFailed);

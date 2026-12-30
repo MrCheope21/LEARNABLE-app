@@ -2777,6 +2777,10 @@
             "title": "Id",
             "type": "string"
           },
+          "passages_before": {
+            "title": "Passages Before",
+            "type": "integer"
+          },
           "passages_total": {
             "title": "Passages Total",
             "type": "integer"
@@ -2827,6 +2831,7 @@
           "chapters",
           "topics",
           "document_ids",
+          "passages_before",
           "passages_used",
           "passages_total",
           "dropped_concepts",
@@ -6866,7 +6871,6 @@
           "endpoint": {
             "maxLength": 1000,
             "minLength": 10,
-            "pattern": "^https://",
             "title": "Endpoint",
             "type": "string"
           },
@@ -10254,6 +10258,33 @@
         ]
       }
     },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "description": "A new access token for the holder of one still valid, so that whoever is studying isn't\nsigned out half-way. 401 once the sign-in is older than AUTH_SESSION_MAX_DAYS.",
+        "operationId": "refresh_api_v1_auth_refresh_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Token"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Refresh",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/register": {
       "post": {
         "operationId": "register_api_v1_auth_register_post",
@@ -13341,6 +13372,7 @@
     },
     "/api/v1/courses/{course_id}/marketplace/publish": {
       "post": {
+        "description": "The new version is published at once; the people who have the course get it right after,\none course at a time.",
         "operationId": "publish_api_v1_courses__course_id__marketplace_publish_post",
         "parameters": [
           {
@@ -16587,7 +16619,7 @@
     },
     "/api/v1/payments/stripe/webhook": {
       "post": {
-        "description": "Called by Stripe, not by a browser: no session, the signature is the proof.",
+        "description": "Called by Stripe, not by a browser: no session, the signature is the proof. Not async:\ngiving a course writes all of it, and the event loop serves everybody.",
         "operationId": "stripe_webhook_api_v1_payments_stripe_webhook_post",
         "parameters": [
           {

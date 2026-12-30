@@ -32,6 +32,7 @@ from app.core.errors import (
     ConflictError,
     InvalidRequestError,
     NotFoundError,
+    QuotaExceededError,
 )
 from app.db.types import utc_now
 from app.models.course import Chapter, Concept, Course, Topic
@@ -39,12 +40,14 @@ from app.models.curriculum import ConceptSource
 from app.models.document import Document, DocumentChunk
 from app.models.enums import TRAINABLE_ROLES, ItemGenerationStatus, QuestionType, default_priority
 from app.models.learning import LearningItem, LearningItemSource, QuestionFormulation, ReviewState
+from app.models.user import User
 from app.schemas.learning import (
     LearningItemCreate,
     LearningItemUpdate,
     QuestionCreate,
     QuestionGenerate,
 )
+from app.services import quota
 from app.services.courses.service import get_owned_concept, get_owned_course
 from app.services.learning import choices
 from app.services.recovery import STALE_JOB_AFTER
@@ -90,12 +93,18 @@ def request_generation(
 
 
 def start_generation_on_activation(
-    db: Session, provider: AIProvider | None, concept: Concept
+    db: Session, provider: AIProvider | None, user: User, concept: Concept
 ) -> AIProvider | None:
     """Activation leads to Learning Items (spec §21): when the Concept has none yet, has
     sources, and AI is configured, generation starts and the provider to schedule
-    `generate_items` with is returned. Never fails the activation itself."""
+    `generate_items` with is returned. Only then does it count against the daily allowance;
+    with nothing left of it the Concept is active all the same, its questions still to be
+    generated. Never fails the activation itself."""
     if provider is None or _cannot_generate(db, concept) is not None:
+        return None
+    try:
+        quota.charge(db, user, quota.GENERATION)
+    except QuotaExceededError:
         return None
     _mark_generating(db, concept)
     return provider
@@ -276,7 +285,9 @@ def new_item(
     concept: Concept,
     proposed: ProposedLearningItem | LearningItemCreate,
     order: int,
+    flush: bool = True,
 ) -> LearningItem:
+    """`flush=False`: the caller adds many and writes them together, several times faster."""
     item = LearningItem(
         id=uuid.uuid4(),
         concept_id=concept.id,
@@ -313,7 +324,8 @@ def new_item(
             raise InvalidRequestError(reason)
         choices.apply(item, normal)
     db.add(item)
-    db.flush()
+    if flush:
+        db.flush()
     return item
 
 

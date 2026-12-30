@@ -53,7 +53,7 @@ export function ProgressPage() {
                 {(p) => (
                   <>
                     <Headline progress={p} />
-                    <ExamCard courseId={p.course_id} exam={p.exam ?? null} />
+                    <ExamCard key={p.course_id} courseId={p.course_id} exam={p.exam ?? null} />
                     <ChapterBars chapters={p.chapters} />
                     <details className="card progress-details">
                       <summary>{t("prog.details")}</summary>

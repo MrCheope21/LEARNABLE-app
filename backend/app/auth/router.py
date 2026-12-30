@@ -3,12 +3,13 @@ import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Response, status
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth import passwords
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import bearer, get_current_user
 from app.auth.schemas import (
     AccountDelete,
     MessageRead,
@@ -25,6 +26,7 @@ from app.auth.security import (
     create_access_token,
     hash_password,
     password_needs_rehash,
+    renew_access_token,
     spend_equivalent_verification_time,
     verify_password,
 )
@@ -117,6 +119,20 @@ def login(payload: UserLogin, db: Session = Depends(get_db)) -> Token:
         user.hashed_password = hash_password(payload.password)
         db.commit()
     return Token(access_token=create_access_token(user.id, user.token_version))
+
+
+@router.post(
+    "/refresh",
+    response_model=Token,
+    dependencies=[Depends(per_user("refresh", 120, 3600)), Depends(get_current_user)],
+)
+def refresh(credentials: HTTPAuthorizationCredentials = Depends(bearer)) -> Token:
+    """A new access token for the holder of one still valid, so that whoever is studying isn't
+    signed out half-way. 401 once the sign-in is older than AUTH_SESSION_MAX_DAYS."""
+    renewed = renew_access_token(credentials.credentials)
+    if renewed is None:
+        raise AuthenticationError("Sign in again to continue.")
+    return Token(access_token=renewed)
 
 
 @router.get("/me", response_model=UserRead)

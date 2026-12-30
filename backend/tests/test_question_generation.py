@@ -13,8 +13,10 @@ from sqlalchemy import select
 from app.ai.factory import get_ai_provider
 from app.ai.mock import MockAIProvider
 from app.ai.schemas import QuestionsOutput
+from app.core.config import get_settings
 from app.core.errors import AIUnavailableError
 from app.main import app
+from app.models.auth import AiUsage
 from app.models.enums import QuestionType
 from app.models.learning import QuestionFormulation, ReviewState
 from tests.test_learning_items import items_of, manual_concept, sourced_concept
@@ -192,3 +194,48 @@ def test_exhausted_free_capacity_reaches_the_client_as_a_clean_503(client, cours
     assert body["details"]["attempts"] == [
         {"provider": "mock", "model": "mock", "failure": "QUOTA_EXHAUSTED"}
     ]
+
+
+# --- Activation and the daily AI allowance ---
+
+
+def _generations(db_session) -> int:
+    db_session.expire_all()
+    return sum(row.count for row in db_session.scalars(select(AiUsage)))
+
+
+def _activate(client, headers, concept_id):
+    return client.post(f"/api/v1/concepts/{concept_id}/activate", headers=headers)
+
+
+def test_activating_uses_the_ai_allowance_only_when_questions_are_written(
+    client, course, db_session
+):
+    headers, course_id = course
+    sourced = sourced_concept(client, headers, course_id)  # its curriculum came from the AI
+    before = _generations(db_session)
+    manual = manual_concept(client, headers, course_id)
+    assert _activate(client, headers, manual["id"]).status_code == 200
+    assert _generations(db_session) == before  # no material: nothing to write from
+    assert _activate(client, headers, sourced["id"]).status_code == 200
+    assert _generations(db_session) == before + 1
+    # Its questions exist now.
+    client.post(f"/api/v1/concepts/{sourced['id']}/deactivate", headers=headers)
+    assert _activate(client, headers, sourced["id"]).status_code == 200
+    assert _generations(db_session) == before + 1
+
+
+def test_activation_works_with_the_allowance_used_up(client, course, ai_provider, monkeypatch):
+    headers, course_id = course
+    sourced = sourced_concept(client, headers, course_id)
+    monkeypatch.setattr(get_settings(), "ai_daily_generations", 0)
+    activated = _activate(client, headers, sourced["id"])
+    assert activated.status_code == 200
+    assert activated.json()["study_state"] == "ACTIVE"
+    assert activated.json()["item_generation_status"] == "NONE"
+    assert ai_provider.learning_item_requests == []
+    # Asking for the questions says why there are none yet.
+    asked = client.post(
+        f"/api/v1/concepts/{sourced['id']}/learning-items/generate", headers=headers
+    )
+    assert asked.status_code == 429

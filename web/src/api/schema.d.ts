@@ -472,6 +472,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh
+         * @description A new access token for the holder of one still valid, so that whoever is studying isn't
+         *     signed out half-way. 401 once the sign-in is older than AUTH_SESSION_MAX_DAYS.
+         */
+        post: operations["refresh_api_v1_auth_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -1363,7 +1384,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Publish */
+        /**
+         * Publish
+         * @description The new version is published at once; the people who have the course get it right after,
+         *     one course at a time.
+         */
         post: operations["publish_api_v1_courses__course_id__marketplace_publish_post"];
         delete?: never;
         options?: never;
@@ -2351,7 +2376,8 @@ export interface paths {
         put?: never;
         /**
          * Stripe Webhook
-         * @description Called by Stripe, not by a browser: no session, the signature is the proof.
+         * @description Called by Stripe, not by a browser: no session, the signature is the proof. Not async:
+         *     giving a course writes all of it, and the event loop serves everybody.
          */
         post: operations["stripe_webhook_api_v1_payments_stripe_webhook_post"];
         delete?: never;
@@ -3805,6 +3831,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Passages Before */
+            passages_before: number;
             /** Passages Total */
             passages_total: number;
             /** Passages Used */
@@ -6923,6 +6951,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_api_v1_auth_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Token"];
                 };
             };
         };

@@ -101,7 +101,16 @@ def still_askable(session: ReviewSession, item: LearningItem) -> bool:
     is_new = item.review_state.state is MemoryState.NEW
     if session.intent in (SessionIntent.LEARN, SessionIntent.CONSOLIDATION):
         return is_new
+    if session.intent is SessionIntent.SCHEDULED_REVIEW:
+        return not is_new and still_due(item)
     return not is_new
+
+
+def still_due(item: LearningItem) -> bool:
+    """A failed item stays due until it is answered well. One reviewed meanwhile (on another
+    device, or regraded by the student) isn't: asking it again would move it up twice."""
+    due_at = item.review_state.due_at
+    return due_at is not None and due_at <= utc_now()
 
 
 def pick_question(item: LearningItem) -> QuestionFormulation:

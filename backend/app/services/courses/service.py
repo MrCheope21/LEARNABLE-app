@@ -130,7 +130,7 @@ def delete_chapter(db: Session, user_id: uuid.UUID, chapter_id: uuid.UUID) -> No
     chapter = get_owned_chapter(db, user_id, chapter_id)
     for document in db.scalars(select(Document).where(Document.chapter_id == chapter.id)):
         document.chapter_id = None
-        document.analyzed_at = None
+        document.forget_analysis()
     db.delete(chapter)
     db.commit()
 
@@ -186,7 +186,7 @@ def delete_curriculum(
     for chapter in chapters.values():
         for document in db.scalars(select(Document).where(Document.chapter_id == chapter.id)):
             document.chapter_id = None
-            document.analyzed_at = None
+            document.forget_analysis()
     for row in [*items_left, *concepts_left.values(), *topics_left.values(), *chapters.values()]:
         db.delete(row)
     db.commit()

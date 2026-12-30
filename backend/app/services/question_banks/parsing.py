@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 
 from app.services.documents.blocks import IMAGE_MARKER, Block
 from app.services.documents.cleaning import clean_text
+from app.services.learning.formulas import put_back, set_aside
 
 MAX_PAIRS = 2000
 
@@ -132,7 +133,9 @@ def parse_question_bank(blocks: list[Block]) -> ParseResult:
         draft = None
 
     for block in blocks:
-        for raw_line in block.text.split("\n"):
+        # Formulas are set aside first: one may span several lines.
+        marked, formulas = set_aside(block.text)
+        for raw_line in marked.split("\n"):
             picture = _PICTURE.fullmatch(raw_line.strip())
             if picture:
                 # Under "Domanda:" it goes with the question; under "Risposta:" it is the
@@ -144,7 +147,7 @@ def parse_question_bank(blocks: list[Block]) -> ParseResult:
                     images.append(int(picture.group(1)))
                 continue
             # Chatbots often write labels in bold: "**Domanda:** …", "__Risposta__: …".
-            line = _BOLD_LABEL.sub(r"\1\2", _md_line(raw_line))
+            line = put_back(_BOLD_LABEL.sub(r"\1\2", _md_line(raw_line)), formulas)
             question_label = _QUESTION.match(line)
             answer_label = _ANSWER.match(line)
             hint_label = _HINT.match(line)

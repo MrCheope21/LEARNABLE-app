@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.models.enums import EvaluationClassification, EvaluationStatus
 from app.models.learning import LearningItem
 from app.models.review import Evaluation
+from app.services.learning.formulas import outside_formulas
 
 CHOICE = "CHOICE"
 MIN_CHOICES, MAX_CHOICES = 2, 8
@@ -139,7 +140,11 @@ _BOLD = re.compile(r"(\*\*|__)(.+?)\1")
 
 def tidy(text: str) -> str:
     """Text as written, without the Markdown a chatbot left in it: line-break backslashes,
-    escapes and bold markers. Line breaks themselves are kept."""
+    escapes and bold markers. Line breaks and formulas are kept."""
+    return outside_formulas(text, _without_markdown)
+
+
+def _without_markdown(text: str) -> str:
     text = _HARD_BREAK.sub("", text)
     # Lines a parser already joined keep the break as "\\ " in the middle of the text.
     text = re.sub(r"\\+(?=\s)", "", text)
@@ -167,8 +172,16 @@ _LETTERS_ONLY = re.compile(
 _LETTER_AND_TEXT = re.compile(r"^\(?([A-Ha-h])[).:]\s*(.+)$")
 
 
+# An option's letter with its brackets escaped, "\\(A\\) …": not the formula "A".
+_ESCAPED_LETTER = re.compile(r"^(\s*(?:[-*•+>]\s+)?[*_]{0,3})\\\(([A-Ha-h])\\\)")
+
+
 def _clean(line: str) -> str:
-    return " ".join(_EMPHASIS.sub("", _DECORATION.sub("", tidy(line))).split())
+    def bare(text: str) -> str:
+        text = _EMPHASIS.sub("", _DECORATION.sub("", _without_markdown(text)))
+        return " ".join(text.split())
+
+    return outside_formulas(_ESCAPED_LETTER.sub(r"\1(\2)", line), bare)
 
 
 def _comparable(text: str) -> str:

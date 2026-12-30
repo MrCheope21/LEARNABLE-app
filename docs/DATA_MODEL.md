@@ -110,7 +110,10 @@ Do not collapse these into a generic "Card" table (spec §8, §104).
 - content (JSON: `{"chapters": [...]}` or `{"topics": [...]}`, each Concept with the ids of the
   chunks it cites and, for Chapter proposals, the existing Topic/Concept it merges into; null
   until READY)
-- passages_used, passages_total, dropped_concepts
+- passages_before, passages_used, passages_total: this proposal reads the `passages_used` passages
+  after the first `passages_before`; dropped_concepts
+- read_up_to (JSON): per document, the passages read once this one is applied. Applying copies it
+  to `documents.analyzed_passages`, where the next analysis starts
 - ai_provider, ai_model, ai_model_version, prompt_version (spec §73, §74)
 - created_at, updated_at, applied_at
 - Held for review only: nothing here reaches the hierarchy until the user applies it (spec §20).

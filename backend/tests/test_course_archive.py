@@ -34,7 +34,8 @@ def test_an_archived_course_is_not_the_next_step(client, course):  # noqa: F811
     client.post(f"{API}/courses/{course_id}/archive", headers=headers)
     step = client.get(f"{API}/dashboard", headers=headers).json()["next_step"]
     assert step["course_id"] != course_id
-    assert step["kind"] in ("all_caught_up", "create_course")
+    # Their courses are only put away: they aren't invited to create a first one.
+    assert step["kind"] == "all_caught_up"
 
 
 def test_only_the_owner_can_archive(client, course, auth_headers):  # noqa: F811

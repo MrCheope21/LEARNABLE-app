@@ -213,7 +213,10 @@ def _run_middleware(content_length: bytes) -> tuple[bool, list[dict]]:
     async def send(message):
         sent.append(message)
 
-    middleware = BodySizeLimitMiddleware(downstream, limit_bytes=lambda: 10)
+    async def limit(_scope):
+        return 10
+
+    middleware = BodySizeLimitMiddleware(downstream, limit_bytes=limit)
     scope = {
         "type": "http",
         "method": "POST",

@@ -46,8 +46,11 @@ class CurriculumProposal(Base):
     # {"chapters": [...]} or {"topics": [...]}, source chunk ids as strings; see
     # app/services/curriculum.
     content: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
-    # Passages sent to the model, out of those available. Fewer means the material exceeded
-    # AI_MAX_CONTEXT_CHARS and the proposal covers only its beginning.
+    # How far each document has been read, once this proposal is applied: {document id: passages}.
+    read_up_to: Mapped[dict[str, int] | None] = mapped_column(JSON, default=None)
+    # Passages already read by earlier analyses, passages sent to the model by this one, and all
+    # there are. Material over AI_MAX_CONTEXT_CHARS is read in parts, one analysis each.
+    passages_before: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     passages_used: Mapped[int] = mapped_column(Integer, default=0)
     passages_total: Mapped[int] = mapped_column(Integer, default=0)
     # Proposed Concepts removed because they cited no passage that was actually sent (§19).

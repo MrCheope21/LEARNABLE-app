@@ -23,7 +23,7 @@ from functools import lru_cache
 from typing import Any, Protocol
 
 import httpx
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, and_, func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -49,6 +49,9 @@ from app.services import notifications
 PENDING, PAID, EXPIRED, REFUNDED = "PENDING", "PAID", "EXPIRED", "REFUNDED"
 SIGNATURE_TOLERANCE = 300
 MAX_DISCOUNTS = 20
+# How long a payment page stays open (the provider allows from 30 minutes to 24 hours). While it
+# may still be paid, the order holds its discount code.
+CHECKOUT_MINUTES = 60
 
 
 class PaymentsUnavailableError(AppError):
@@ -95,9 +98,26 @@ class PaymentGateway(Protocol):
         cancel_url: str,
     ) -> Checkout: ...
 
+    def expire_checkout(self, session_id: str) -> None:
+        """Closes a payment page nobody has paid yet."""
+        ...
+
     def parse_event(self, payload: bytes, signature: str) -> PaymentEvent | None: ...
 
     def refund(self, payment_id: str) -> None: ...
+
+
+class RefusedByProviderError(PaymentsUnavailableError):
+    def __init__(self, code: str) -> None:
+        super().__init__("The payment service refused the request.")
+        self.code = code
+
+
+def _error_code(response: httpx.Response) -> str:
+    try:
+        return str(response.json()["error"]["code"])
+    except (ValueError, KeyError, TypeError):
+        return ""
 
 
 class StripeGateway:
@@ -127,7 +147,7 @@ class StripeGateway:
             raise PaymentsUnavailableError("The payment service can't be reached.") from exc
         if response.status_code >= 400:
             # Stripe's message may name internal ids: keep it out of the answer.
-            raise PaymentsUnavailableError("The payment service refused the request.")
+            raise RefusedByProviderError(_error_code(response))
         result: dict[str, Any] = response.json()
         return result
 
@@ -188,21 +208,29 @@ class StripeGateway:
                 "payment_intent_data[transfer_data][destination]": seller_account,
                 "payment_intent_data[metadata][order_id]": str(order_id),
                 "metadata[order_id]": str(order_id),
+                "expires_at": str(int(time.time()) + CHECKOUT_MINUTES * 60),
             },
         )
         return Checkout(session_id=str(session["id"]), url=str(session["url"]))
 
+    def expire_checkout(self, session_id: str) -> None:
+        self._post(f"/checkout/sessions/{session_id}/expire", {})
+
     def refund(self, payment_id: str) -> None:
         """Gives the buyer the whole amount back: taken back from the author's account, with
         the platform's fee returned too."""
-        self._post(
-            "/refunds",
-            {
-                "payment_intent": payment_id,
-                "reverse_transfer": "true",
-                "refund_application_fee": "true",
-            },
-        )
+        try:
+            self._post(
+                "/refunds",
+                {
+                    "payment_intent": payment_id,
+                    "reverse_transfer": "true",
+                    "refund_application_fee": "true",
+                },
+            )
+        except RefusedByProviderError as exc:
+            if exc.code != "charge_already_refunded":
+                raise
 
     def parse_event(self, payload: bytes, signature: str) -> PaymentEvent | None:
         """The event, once its signature is verified; None for kinds that don't matter here.
@@ -345,19 +373,39 @@ def check_price(user: User, price_cents: int, gateway: PaymentGateway | None) ->
 # --- The buyer's side ---
 
 
-def _usable(discount: MarketplaceDiscount | None) -> bool:
-    return (
-        discount is not None
-        and (discount.max_uses is None or discount.used_count < discount.max_uses)
-        and (discount.expires_at is None or _aware(discount.expires_at) > utc_now())
+def _usable(db: Session, discount: MarketplaceDiscount, buyer_id: uuid.UUID) -> bool:
+    if discount.expires_at is not None and _aware(discount.expires_at) <= utc_now():
+        return False
+    if discount.max_uses is None:
+        return True
+    # Payment pages open right now may all be paid: each holds one use. The buyer's own don't
+    # count, since starting again closes them.
+    held = db.scalar(
+        select(func.count())
+        .select_from(MarketplaceOrder)
+        .where(
+            MarketplaceOrder.listing_id == discount.listing_id,
+            MarketplaceOrder.discount_code == discount.code,
+            MarketplaceOrder.buyer_id != buyer_id,
+            _open_page(),
+        )
     )
+    return discount.used_count + (held or 0) < discount.max_uses
+
+
+def _open_page() -> ColumnElement[bool]:
+    """Orders whose payment page may still be paid (some margin for clocks and delivery)."""
+    oldest = utc_now() - timedelta(minutes=CHECKOUT_MINUTES + 5)
+    return and_(MarketplaceOrder.status == PENDING, MarketplaceOrder.created_at > oldest)
 
 
 def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
-def _discount(db: Session, listing: MarketplaceListing, code: str) -> MarketplaceDiscount:
+def _discount(
+    db: Session, listing: MarketplaceListing, code: str, buyer_id: uuid.UUID
+) -> MarketplaceDiscount:
     """The code, if it can be used now (422 `invalid_code` otherwise)."""
     row = db.scalar(
         select(MarketplaceDiscount).where(
@@ -365,7 +413,7 @@ def _discount(db: Session, listing: MarketplaceListing, code: str) -> Marketplac
             MarketplaceDiscount.code == code.strip().upper(),
         )
     )
-    if row is None or not _usable(row):
+    if row is None or not _usable(db, row, buyer_id):
         raise InvalidRequestError(
             "This code isn't valid for this course.", details={"reason": "invalid_code"}
         )
@@ -377,11 +425,11 @@ def discounted(price_cents: int, percent_off: int) -> int:
     return max(get_settings().price_min_cents, price_cents * (100 - percent_off) // 100)
 
 
-def quote(db: Session, listing_id: uuid.UUID, code: str) -> DiscountQuote:
+def quote(db: Session, buyer: User, listing_id: uuid.UUID, code: str) -> DiscountQuote:
     listing = db.get(MarketplaceListing, listing_id)
     if listing is None or listing.status != "PUBLISHED":
         raise NotFoundError("Listing not found")
-    row = _discount(db, listing, code)
+    row = _discount(db, listing, code, buyer.id)
     return DiscountQuote(
         code=row.code,
         percent_off=row.percent_off,
@@ -493,7 +541,7 @@ def checkout(
             "The author can't take payments right now.", details={"reason": "seller_not_ready"}
         )
     settings = get_settings()
-    discount = _discount(db, listing, code) if code.strip() else None
+    discount = _discount(db, listing, code, buyer.id) if code.strip() else None
     amount = (
         discounted(listing.price_cents, discount.percent_off) if discount else listing.price_cents
     )
@@ -508,26 +556,77 @@ def checkout(
         currency=listing.currency,
         provider=gateway.name,
     )
+    _close_open_pages(db, gateway, buyer, listing)
     db.add(order)
-    db.flush()
     base = settings.public_app_url.rstrip("/")
-    session = gateway.create_checkout(
-        order_id=order.id,
-        title=listing.title,
-        amount_cents=order.amount_cents,
-        fee_cents=order.fee_cents,
-        currency=order.currency,
-        seller_account=seller.payout_account_id,
-        buyer_email=buyer.email,
-        success_url=f"{base}/marketplace/{listing.id}?order={order.id}",
-        cancel_url=f"{base}/marketplace/{listing.id}?cancelled=1",
-    )
+    request: dict[str, Any] = {
+        "order_id": order.id,
+        "title": listing.title,
+        "amount_cents": amount,
+        "fee_cents": order.fee_cents,
+        "currency": listing.currency,
+        "seller_account": seller.payout_account_id,
+        "buyer_email": buyer.email,
+        "success_url": f"{base}/marketplace/{listing.id}?order={order.id}",
+        "cancel_url": f"{base}/marketplace/{listing.id}?cancelled=1",
+    }
+    # Saved before asking the provider, which may take seconds: nothing stays locked meanwhile.
+    db.commit()
+    try:
+        session = gateway.create_checkout(**request)
+    except AppError:
+        order.status = EXPIRED
+        db.commit()
+        raise
     order.provider_session_id = session.session_id
     db.commit()
     return session.url
 
 
+def _close_open_pages(
+    db: Session, gateway: PaymentGateway, buyer: User, listing: MarketplaceListing
+) -> None:
+    """The buyer starts again (another tab, a code typed later): a payment page they left open
+    can't be paid as well."""
+    left_open = db.execute(
+        select(MarketplaceOrder.id, MarketplaceOrder.provider_session_id).where(
+            MarketplaceOrder.buyer_id == buyer.id,
+            MarketplaceOrder.listing_id == listing.id,
+            MarketplaceOrder.provider_session_id.is_not(None),
+            _open_page(),
+        )
+    ).all()
+    db.commit()  # nothing locked while the provider is asked
+    for order_id, session_id in left_open:
+        try:
+            gateway.expire_checkout(session_id)
+        except AppError:
+            continue  # already paid or expired there: its event says which
+        db.execute(
+            update(MarketplaceOrder)
+            .where(MarketplaceOrder.id == order_id, MarketplaceOrder.status == PENDING)
+            .values(status=EXPIRED)
+        )
+        db.commit()
+
+
 # --- What the provider tells us ---
+
+
+def _move(
+    db: Session, order: MarketplaceOrder, before: tuple[str, ...], after: str, **values: Any
+) -> bool:
+    """Changes the order's status, unless somebody else has already: the same event delivered
+    twice, or two presses of a button, may be running at the same time."""
+    moved = db.execute(
+        update(MarketplaceOrder)
+        .where(MarketplaceOrder.id == order.id, MarketplaceOrder.status.in_(before))
+        .values(status=after, **values)
+        .returning(MarketplaceOrder.id)
+        .execution_options(synchronize_session=False)
+    ).first()
+    db.refresh(order)
+    return moved is not None
 
 
 def apply_event(db: Session, event: PaymentEvent) -> tuple[MarketplaceOrder, str] | None:
@@ -551,9 +650,10 @@ def apply_event(db: Session, event: PaymentEvent) -> tuple[MarketplaceOrder, str
         )
     if order is None:
         return None
-    if event.kind == "paid" and order.status == PENDING:
-        order.status = PAID
-        order.paid_at = utc_now()
+    # Money that arrives late (the page had expired here) is money all the same.
+    if event.kind == "paid":
+        if not _move(db, order, (PENDING, EXPIRED), PAID, paid_at=utc_now()):
+            return None
         order.provider_payment_id = event.payment_id
         if order.discount_code:
             db.execute(
@@ -565,9 +665,7 @@ def apply_event(db: Session, event: PaymentEvent) -> tuple[MarketplaceOrder, str
                 .values(used_count=MarketplaceDiscount.used_count + 1)
             )
         return order, "paid"
-    if event.kind == "refunded" and order.status == PAID:
-        order.status = REFUNDED
-        order.refunded_at = utc_now()
+    if event.kind == "refunded" and _move(db, order, (PAID,), REFUNDED, refunded_at=utc_now()):
         return order, "refunded"
     if event.kind == "expired" and order.status == PENDING:
         order.status = EXPIRED
@@ -587,8 +685,8 @@ def refund(
     if order.status != PAID or not order.provider_payment_id:
         raise ConflictError("This order can't be refunded.", details={"reason": "not_refundable"})
     gateway.refund(order.provider_payment_id)
-    order.status = REFUNDED
-    order.refunded_at = utc_now()
+    if not _move(db, order, (PAID,), REFUNDED, refunded_at=utc_now()):
+        return order  # the provider's own message, or a second press, got here first
     listing = db.get(MarketplaceListing, order.listing_id)
     notifications.notify(
         db,
@@ -604,6 +702,20 @@ def refund(
         link=f"/marketplace/{order.listing_id}",
     )
     return order
+
+
+def paid_otherwise(db: Session, order: MarketplaceOrder) -> bool:
+    """Whether the buyer has paid for the same course with another order: refunding this one
+    (a double payment) doesn't take the course away."""
+    other = db.scalar(
+        select(MarketplaceOrder.id).where(
+            MarketplaceOrder.buyer_id == order.buyer_id,
+            MarketplaceOrder.listing_id == order.listing_id,
+            MarketplaceOrder.id != order.id,
+            MarketplaceOrder.status == PAID,
+        )
+    )
+    return other is not None
 
 
 def notify_sale(db: Session, order: MarketplaceOrder, listing: MarketplaceListing) -> None:

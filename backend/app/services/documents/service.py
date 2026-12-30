@@ -232,7 +232,7 @@ def update_document(
         _check_chapter(db, document.course_id, chapter_id)
     if chapter_id != document.chapter_id:
         document.chapter_id = chapter_id
-        document.analyzed_at = None
+        document.forget_analysis()
     db.commit()
     db.refresh(document)
     return document
