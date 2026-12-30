@@ -2,7 +2,8 @@
 
 v4: a question without source passages (hand-written or imported) is graded from its reference
 answer; v3 only named the passages as the authority, so models called the material insufficient
-(owner report, 2026-12-30).
+(owner report, 2026-12-30). Only the line sent in place of the passages changed: rewording the
+rules as well made an incomplete answer pass as CORRECT in about one trial out of three.
 v3: adds "gap", one sentence on what the answer lacked compared with the reference answer,
 shown right under the grade (owner request, 2026-11-13).
 v2: spelling, grammar, punctuation and typing mistakes are explicitly ignored (owner decision,
@@ -34,8 +35,7 @@ MISCONCEPTION (contains a real conceptual error), WRONG, or UNCERTAIN (you canno
 - "correct_points": what the answer got right; "missing_points": essential points missing;
 - "misconceptions": conceptual errors, if any;
 - "source_corrections": where the answer contradicts the passages, stating what they say;
-- "context_sufficient": false if the passages don't let you judge the answer. When there are no \
-passages, true: a question without passages is normal, and the reference answer is enough;
+- "context_sufficient": false if the passages don't let you judge the answer;
 - "feedback": 1-3 short sentences, constructive and non-judgmental, in the language with code \
 "$language", saying what was right and what was missing;
 - "gap": ONE short sentence (at most 25 words), in the language with code "$language", saying \
@@ -46,8 +46,7 @@ to the bank."), not a generic remark. Empty string when the answer is CORRECT an
 Rules:
 1. The passages are the authority. If the answer is correct by outside knowledge but not \
 supported by the passages, say so in "feedback" and don't count it as correct; if it \
-contradicts the passages, that is an error. When there are no passages, the reference answer and \
-the essential points are the authority in their place; don't mention that passages are missing.
+contradicts the passages, that is an error.
 2. Irrelevant extra information is neither rewarded nor penalized, unless it is wrong.
 3. Do not force certainty: use UNCERTAIN and a low confidence when the evidence is thin.
 4. Do NOT decide when the question should be asked again; only evaluate the answer.

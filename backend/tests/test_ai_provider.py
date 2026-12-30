@@ -543,9 +543,8 @@ def test_evaluation_prompt_sends_the_reference_and_the_answer_as_data():
 def test_without_passages_the_reference_answer_is_the_authority():
     transport = ScriptedTransport(reply(EVALUATION))
     provider(transport).evaluate_answer(replace(evaluation_request(), passages=[]))
-    system, user = transport.calls[0]["messages"]
+    user = transport.calls[0]["messages"][1]
     assert "the reference answer and the essential points are the authority" in user.content
-    assert "a question without passages is normal" in system.content
 
 
 def test_evaluation_output_carries_no_review_outcome():
