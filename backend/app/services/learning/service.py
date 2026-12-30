@@ -17,7 +17,7 @@ import uuid
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload, sessionmaker
+from sqlalchemy.orm import Session, joinedload, selectinload, sessionmaker
 
 from app.ai.provider import AIProvider, LearningItemsResult
 from app.ai.schemas import (
@@ -26,20 +26,30 @@ from app.ai.schemas import (
     QuestionsRequest,
     SourcePassage,
 )
-from app.core.errors import AINotConfiguredError, AppError, ConflictError, NotFoundError
+from app.core.errors import (
+    AINotConfiguredError,
+    AppError,
+    ConflictError,
+    InvalidRequestError,
+    NotFoundError,
+    QuotaExceededError,
+)
 from app.db.types import utc_now
 from app.models.course import Chapter, Concept, Course, Topic
 from app.models.curriculum import ConceptSource
 from app.models.document import Document, DocumentChunk
 from app.models.enums import TRAINABLE_ROLES, ItemGenerationStatus, QuestionType, default_priority
 from app.models.learning import LearningItem, LearningItemSource, QuestionFormulation, ReviewState
+from app.models.user import User
 from app.schemas.learning import (
     LearningItemCreate,
     LearningItemUpdate,
     QuestionCreate,
     QuestionGenerate,
 )
+from app.services import quota
 from app.services.courses.service import get_owned_concept, get_owned_course
+from app.services.learning import choices
 from app.services.recovery import STALE_JOB_AFTER
 from app.services.scheduling.policy import get_policy
 from app.services.scheduling.store import policy_for, snapshot_of, store
@@ -83,12 +93,18 @@ def request_generation(
 
 
 def start_generation_on_activation(
-    db: Session, provider: AIProvider | None, concept: Concept
+    db: Session, provider: AIProvider | None, user: User, concept: Concept
 ) -> AIProvider | None:
     """Activation leads to Learning Items (spec §21): when the Concept has none yet, has
     sources, and AI is configured, generation starts and the provider to schedule
-    `generate_items` with is returned. Never fails the activation itself."""
+    `generate_items` with is returned. Only then does it count against the daily allowance;
+    with nothing left of it the Concept is active all the same, its questions still to be
+    generated. Never fails the activation itself."""
     if provider is None or _cannot_generate(db, concept) is not None:
+        return None
+    try:
+        quota.charge(db, user, quota.GENERATION)
+    except QuotaExceededError:
         return None
     _mark_generating(db, concept)
     return provider
@@ -269,7 +285,9 @@ def new_item(
     concept: Concept,
     proposed: ProposedLearningItem | LearningItemCreate,
     order: int,
+    flush: bool = True,
 ) -> LearningItem:
+    """`flush=False`: the caller adds many and writes them together, several times faster."""
     item = LearningItem(
         id=uuid.uuid4(),
         concept_id=concept.id,
@@ -280,6 +298,7 @@ def new_item(
         objective=proposed.objective,
         expected_knowledge=proposed.expected_knowledge,
         essential_points=list(proposed.essential_points),
+        hint=(getattr(proposed, "hint", None) or "").strip() or None,
         role=proposed.role,
         priority=getattr(proposed, "priority", None) or default_priority(proposed.role),
         # An item can only be trained if there is something to ask.
@@ -297,8 +316,16 @@ def new_item(
         QuestionFormulation(course_id=concept.course_id, question_type=q.question_type, text=q.text)
         for q in proposed.questions
     ]
+    options = getattr(proposed, "choices", None)
+    if options:
+        normal = choices.normalized(options)
+        reason = choices.problem(normal)
+        if reason:
+            raise InvalidRequestError(reason)
+        choices.apply(item, normal)
     db.add(item)
-    db.flush()
+    if flush:
+        db.flush()
     return item
 
 
@@ -320,7 +347,7 @@ def list_items(db: Session, user_id: uuid.UUID, concept_id: uuid.UUID) -> list[L
             select(LearningItem)
             .where(LearningItem.concept_id == concept.id)
             .order_by(LearningItem.order, LearningItem.created_at)
-            .options(selectinload(LearningItem.questions), selectinload(LearningItem.review_state))
+            .options(selectinload(LearningItem.questions), joinedload(LearningItem.review_state))
         )
     )
 
@@ -344,8 +371,26 @@ def update_item(
     """Edits content. Memory state is untouched: rewording an item doesn't reset what the user
     remembers (and only the SchedulingPolicy moves it anyway)."""
     item = get_owned_item(db, user_id, item_id)
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    options = changes.pop("choices", None)
+    if "hint" in changes:
+        changes["hint"] = (changes["hint"] or "").strip() or None
+    for field, value in changes.items():
         setattr(item, field, value)
+    if "choices" in payload.model_fields_set:
+        if options:
+            if item.answer_format == "DRAWING":
+                raise ConflictError(
+                    "A drawing question can't also be multiple choice.",
+                    details={"reason": "drawing_question"},
+                )
+            normal = choices.normalized(options)
+            reason = choices.problem(normal)
+            if reason:
+                raise InvalidRequestError(reason)
+            choices.apply(item, normal)
+        else:
+            choices.apply(item, None)
     db.commit()
     db.refresh(item)
     return item

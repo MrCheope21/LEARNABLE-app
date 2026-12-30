@@ -115,8 +115,25 @@ This is not the phone UI stretched out.
   and after grading "Correct · +15 XP · Hint used". A consolidation batch is resumed by URL
   (`/study/:courseId?session=…`) and "Leave (resume later)" keeps it open.
 - **Keyboard:** Ctrl/⌘+Enter submits an answer; Enter continues (or starts recall from a LEARN
-  introduction); 1–4 give Again/Hard/Good/Easy when a grade is needed or when disputing one.
+  introduction), and so does Ctrl/⌘+Enter on a result. On the last screen of a set Enter is "Done",
+  which goes to the dashboard, and Ctrl/⌘+Enter goes on: after new questions to the rest of the
+  concept or the course's next one, after a review to the next due questions (this course first,
+  then the one with most due); with nothing left it is the same as "Done". 1–4 give Again/Hard/Good/Easy when a grade is needed or when disputing one.
   All controls are real buttons, links and labelled fields.
+
+- **Updates:** the service worker opens the kept copy of the app when the server is slow, and a tab
+  can stay open for days, so a page can run an older version than the published one. It asks the
+  service worker for the current one when it opens and when it is looked at again (at most every 10
+  minutes) and loads it the next time another page is opened, before that page starts
+  (`src/app/update.tsx`, `public/sw.js`).
+
+### Formulas
+
+Reference answers may hold LaTeX: `$$…$$` for a formula on its own line, `\(…\)` within a sentence (a
+single `$` is always money). `components/MathText.tsx` finds them and `components/Formula.tsx` typesets
+them with KaTeX, which is a chunk of its own, downloaded only where there is a formula. On a phone a long
+formula wraps after "=" or "+"; keep one formula per `$$` pair. Fonts stay separate files, because the
+Content-Security-Policy doesn't allow fonts inside the CSS.
 
 ## 6. Secrets: nothing server-side reaches the browser
 
@@ -130,8 +147,9 @@ Anything in the bundle is public. So:
   `DASHSCOPE_API_KEY`, `MOONSHOT_API_KEY`, `ZHIPU_API_KEY`, `AUTH_SECRET`, …), a public variable
   that looks secret, or a key-shaped string. It prints file and rule only.
 - The browser holds only the user's own backend access token (localStorage, so a reload keeps
-  you signed in). It grants access to that user's study data, never to an AI provider. Signing
-  out or a 401 clears it along with the whole query cache and every saved answer draft; signing
+  you signed in), renewed while the app is used (`src/api/token.ts`). It grants access to that user's study data, never to an AI provider. Signing
+  out or a 401 clears it along with the whole query cache, every saved answer draft and the courses downloaded
+  for offline study; signing
   in clears the cache again, so nothing from one account is shown to the next.
 
 ## 7. Running locally against the backend

@@ -45,6 +45,9 @@ class Document(Base):
     # When a curriculum proposal covering this whole document was applied. Unanalyzed documents
     # are what the next generation looks at by default, so new material is analyzed on its own.
     analyzed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+    # Passages of a long document read so far (each analysis reads up to AI_MAX_CONTEXT_CHARS):
+    # the next analysis goes on from here, until the last one sets analyzed_at.
+    analyzed_passages: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # The user's original name, kept as metadata only; the file is stored under storage_key.
     filename: Mapped[str] = mapped_column(String(255))
     # Derived from the file's content, never from what the client claimed.
@@ -73,6 +76,11 @@ class Document(Base):
     source_created_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now, onupdate=utc_now)
+
+    def forget_analysis(self) -> None:
+        """What was built from it is gone, or it moved: it is new material again."""
+        self.analyzed_at = None
+        self.analyzed_passages = 0
 
     chunks: Mapped[list["DocumentChunk"]] = relationship(
         back_populates="document",

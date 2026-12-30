@@ -29,6 +29,14 @@
 .toolbar input[type="search"] { flex: 1 1 220px; min-width: 0; min-height: 44px; }
 .toolbar select { width: auto; min-height: 44px; }
 .toolbar .new-course { margin-left: auto; min-height: 44px; }
+/* My courses: search, filters, new course and marketplace on one line (the search box gives
+   way); only a phone wraps them. */
+@media (min-width: 640px) {
+  .library .toolbar { flex-wrap: nowrap; }
+  .library .toolbar input[type="search"] { flex: 1 1 120px; }
+  .library .toolbar select { flex: 0 1 auto; min-width: 0; }
+  .library .toolbar .button, .library .toolbar button { flex: 0 0 auto; white-space: nowrap; }
+}
 .new-course-form { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr) 180px auto; align-items: end; }
 
 .course-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }

@@ -242,10 +242,11 @@ Then, from `backend/` (the tests need no `.env`):
   (Phase 9) has no vision operation yet, so this is still open. Failed documents are always
   kept; nothing the user uploads disappears.
 - **Limits**:
-  - `MAX_UPLOAD_MB` (default 50), checked from `Content-Length` before the body is read, and
-    again in the handler.
-  - DOCX/PPTX over 500 MB uncompressed, or with more than 20,000 archive entries, are refused
-    (zip bombs).
+  - `MAX_UPLOAD_MB` (default 50), checked from `Content-Length` before the body is read, while it
+    arrives (a body sent in pieces declares nothing), and again in the handler. Every other
+    request: 1 MB without a sign-in, 8 MB with one (`app/api/limits.py`).
+  - Office files and Anki packages over 250 MB uncompressed, 60 MB of it text, or with more than
+    20,000 archive entries, are refused (zip bombs).
   - PDFs are capped at 3,000 pages.
 - **Deletion**: deleting a document or a Course removes the stored files as well as the rows
   (spec §70).
@@ -298,8 +299,8 @@ Then, from `backend/` (the tests need no `.env`):
   service maps them back.
 - **Passages are sent in document order until `AI_MAX_CONTEXT_CHARS`**, with
   `passages_used`/`passages_total` recorded so the UI can say when a proposal covers only the
-  beginning. Generating per document (`document_ids`) covers large material. Map-reduce over a
-  whole large Course is not built.
+  part of it. The next generation goes on from where the last applied one stopped, so a long
+  document is covered in several reviewed proposals.
 - **Background task, like document processing, but the AI call runs with no DB session open**,
   so a slow model can't hold a connection and transaction for a minute.
 - **One generation per Course at a time** (409). A proposal still `GENERATING` after 15 minutes

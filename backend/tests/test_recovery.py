@@ -121,10 +121,10 @@ def test_a_slow_document_that_finishes_after_recovery_is_stored_once(
     stuck = crash_during_upload(monkeypatch, client, headers, course_id)
     real_extract = documents_service.extract
 
-    def recover_midway(*args):
+    def recover_midway(*args, **kwargs):
         with factory() as other:
             recover_stale_jobs(other, now=utc_now() + LATER)
-        return real_extract(*args)
+        return real_extract(*args, **kwargs)
 
     monkeypatch.setattr(documents_service, "extract", recover_midway)
     documents_service.process_document(factory, storage, uuid.UUID(stuck))

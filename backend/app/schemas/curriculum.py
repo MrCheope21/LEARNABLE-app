@@ -72,6 +72,9 @@ class CurriculumProposalRead(BaseModel):
     topics: list[ProposalTopic] | None
     # Documents fully sent to the AI; applying marks them analyzed.
     document_ids: list[UUID]
+    # Long material is analyzed in parts: passages read by earlier analyses, by this one, and
+    # all there are. Applying it lets the next analysis go on with the rest.
+    passages_before: int
     passages_used: int
     passages_total: int
     dropped_concepts: int

@@ -119,7 +119,7 @@ Failed documents are kept in the repository, not dropped.
 |---|---|
 | 202 | stored; processing started |
 | 409 `conflict` | this exact file is already in this Course; `details.document_id` is the existing one |
-| 413 `payload_too_large` | over `MAX_UPLOAD_MB` (default 50) |
+| 413 `payload_too_large` | over `MAX_UPLOAD_MB` (default 50; administrators `ADMIN_MAX_UPLOAD_MB`) |
 | 415 `unsupported_media_type` | empty, or not a supported type |
 
 - **Supported types**: PDF, DOCX, PPTX, TXT, Markdown, and images (PNG/JPEG/TIFF/HEIC).
@@ -180,8 +180,9 @@ what the user sends, and every new Concept starts `NOT_STUDIED`: nothing is acti
 ### Only new material, by default
 
 Without `document_ids`, a generation sends the scope's `READY` documents whose `analyzed_at` is
-`null`: what was added or moved since the last applied proposal. Applying marks the documents
-that were sent in full as analyzed. So the AI never re-reads the whole Chapter:
+`null`: what was added or moved since the last applied proposal, and what a long document still
+has to be read (each generation reads the next `AI_MAX_CONTEXT_CHARS`). Applying marks the
+documents read to the end as analyzed. So the AI never re-reads the whole Chapter:
 
 | Change by the user | What happens |
 |---|---|
@@ -219,7 +220,7 @@ Poll `GET /curriculum-proposals/{id}` until the status is one of:
 | `APPLIED` | the user applied it |
 
 **`CurriculumProposalRead`**: `id, course_id, chapter_id, status, error_message, chapters,
-topics, document_ids, passages_used, passages_total, dropped_concepts, ai_provider, ai_model,
+topics, document_ids, passages_before, passages_used, passages_total, dropped_concepts, ai_provider, ai_model,
 ai_model_version, prompt_version, created_at, updated_at, applied_at`.
 
 - A topic is `{title, description, existing_topic_id, concepts}`; a concept is `{title,
@@ -233,8 +234,10 @@ ai_model_version, prompt_version, created_at, updated_at, applied_at`.
 - **Every proposed Concept cites at least one passage that was actually sent.** Other citations
   are removed; Concepts left with none are dropped and counted in `dropped_concepts`. References
   to existing Topics/Concepts the AI wasn't shown are treated as new.
-- `passages_used < passages_total`: the material exceeded `AI_MAX_CONTEXT_CHARS`; only the
-  documents in `document_ids` were sent in full and get marked analyzed on apply.
+- `passages_used < passages_total`: the material exceeds `AI_MAX_CONTEXT_CHARS`, and this
+  proposal covers the passages from `passages_before + 1` to `passages_before + passages_used`.
+  Applying it moves the starting point on: generate again for the next part. Rejecting it doesn't.
+  Only the documents in `document_ids` have been read to the end, and get marked analyzed.
 - `ai_provider` is the provider that actually answered, which is a fallback when the primary
   was down (see AI.md).
 
@@ -418,7 +421,7 @@ topic_id, concept_ids, total, position, xp_earned, started_at, ended_at`.
 **`GET /next`** → `{session, done, card}`. `card`: `learning_item_id, concept_id,
 concept_title, question {id, question_type, text}, introduction (LEARN only: title,
 objective, expected_knowledge, essential_points, sources), pending_answer_id, round,
-rounds_total (CONSOLIDATION: "Round 2 of 3"), potential_xp {eligible, ordinal, xp,
+rounds_total (CONSOLIDATION: "Round 2 of 3"), potential_xp {eligible, level, xp,
 xp_with_hint}, hint {available, revealed, text}`. The same card comes back until it has an
 outcome or is skipped. Wording rotates across sessions (least asked formulation first).
 
@@ -463,7 +466,7 @@ resolver_version, override_outcome, final_outcome, needs_self_grade, schedule, r
 session, consolidation_round, hint_used, xp`.
 
 - `xp` (null when the attempt isn't XP-eligible or has no outcome yet): `reason (INITIAL |
-  SCHEDULED_REVIEW), correct, ordinal, base_xp, hint_used, xp`. Decided once, when the answer is
+  SCHEDULED_REVIEW), correct, ordinal, level, base_xp, hint_used, xp`. Decided once, when the answer is
   first finalized, from the AI classification and the resolver's outcome; a self-grade or a
   later override never creates or removes XP (docs/XP_AND_ACTIVITY.md).
 
@@ -603,7 +606,8 @@ PATCH  /api/v1/auth/me          # {"timezone"?, "daily_goal"? (1-500)}
 POST   /api/v1/auth/password-reset/request   # {"email"} → 202, same answer for any email
 POST   /api/v1/auth/password-reset/confirm   # {"token", "new_password"} → 204
 POST   /api/v1/auth/change-password          # {"current_password", "new_password"} → Token
-POST   /api/v1/auth/refresh     # not yet implemented
+POST   /api/v1/auth/delete-account           # {"password"} → 204; deletes the account and all it owns
+POST   /api/v1/auth/refresh                  # a valid token → a fresh Token
 POST   /api/v1/auth/logout      # not yet implemented (sign-out is client-side)
 ```
 
@@ -611,6 +615,8 @@ POST   /api/v1/auth/logout      # not yet implemented (sign-out is client-side)
 - Passwords: 12–128 characters at registration; whitespace is significant.
 - Wrong password and unknown email return the identical 401, in equal time.
 - Access tokens: HS256 JWT, 60-minute expiry by default (`AUTH_ACCESS_TOKEN_EXPIRE_MINUTES`).
+  The app renews its token while it is used (`refresh`), for at most `AUTH_SESSION_MAX_DAYS` (30)
+  from the sign-in; then the password is asked again.
 - **Forgot password.** `request` always answers 202 with the same message, so it can't reveal
   who is registered. For a real account it emails a link (`PUBLIC_APP_URL/reset-password?token=`)
   that works once, for `PASSWORD_RESET_TTL_MINUTES` (30); a newer link retires older ones; at
@@ -626,3 +632,48 @@ POST   /api/v1/auth/logout      # not yet implemented (sign-out is client-side)
   user's calendar day for streaks, goal, XP today and activity; changing it applies from then on.
 
 See DEVELOPMENT.md "Decisions made autonomously → Auth" for the reasoning behind each rule.
+
+## Interests and reports
+
+Described in docs/COMMUNITY.md §6-§7.
+
+```
+GET    /api/v1/interests                       # {tags, suggestions}
+PUT    /api/v1/interests                       # {"tag"}
+DELETE /api/v1/interests?tag=
+POST   /api/v1/reports                         # {"kind": "user"|"message"|"review", "target_id", "reason"}
+GET    /api/v1/admin/reports                   # administrators
+POST   /api/v1/admin/reports/{id}/resolve
+POST   /api/v1/admin/reports/{id}/reopen
+```
+
+## Exam date, data export
+
+```
+PUT /api/v1/courses/{course_id}/exam-date    # {"date": "2027-01-20" | null} → Course
+GET /api/v1/courses/{course_id}/progress     # now with "exam": {date, days_left, new_left, new_per_day, pace, status} | null
+GET /api/v1/auth/export                      # everything held about the account, as a JSON download
+```
+
+`new_per_day` spreads the questions not learned yet over the days left, keeping the last fifth
+(at most a week) for review only; `pace` is the new questions learned per day over the last 7
+days; `status` is `on_track`, `behind`, `done` (nothing new left) or `past`.
+
+## Offline review, imports, "what was missing"
+
+- Offline review: `GET /courses/{id}/offline-pack`, `POST /courses/{id}/offline-sync` (docs/OFFLINE.md).
+- Question banks also accept Anki decks (`.apkg`, exported with "Support older Anki versions"),
+  Excel (`.xlsx`) and CSV/TSV: they are converted to the labelled text format and stored as that
+  (`services/question_banks/converting.py`). Columns are recognised by name (Domanda/Question/
+  Front, Risposta/Answer/Back, Argomento/Topic/Deck, Priorità/Priority) or taken in order.
+- Evaluations carry `gap`: one sentence on what the answer lacked compared with the reference
+  answer (prompt `answer_evaluation_v4`); empty when nothing did and on older evaluations.
+
+## Drawings as answers in question banks
+
+In a Word question bank, a picture right under "Risposta:" makes that question a drawing
+question with the picture as its reference drawing (PNG, JPEG or WebP up to 3 MB; others stay
+text questions and the import notice says how many). An Anki card with a picture on its back
+does the same: such a deck is converted to a Word file instead of text. Answers are then drawn
+and evaluated by the AI against the reference drawing, as for drawings set by hand. Pictures in
+PDF files and spreadsheets are not read.

@@ -110,13 +110,30 @@ describe("question manager", () => {
     confirm.mockRestore();
   });
 
+  it("deletes one question from its row, or leaves it out of reviews", async () => {
+    const user = userEvent.setup();
+    const { requests } = backend();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderApp(`/courses/${course}/questions`);
+
+    await user.click(await screen.findByRole("button", { name: "Delete: Che cos'è il deposito?" }));
+    await waitFor(() =>
+      expect(requests.find((r) => r.path.endsWith("/bulk-delete"))?.body).toMatchObject({ item_ids: ["i2"] }),
+    );
+    const [leaveOut] = screen.getAllByRole("button", { name: "Leave out" });
+    await user.click(leaveOut!);
+    await waitFor(() =>
+      expect(requests.find((r) => r.path.endsWith("/bulk"))?.body).toMatchObject({ item_ids: ["i1"], action: "pause" }),
+    );
+  });
+
   it("labels priorities, filters by them and sets them in bulk", async () => {
     const user = userEvent.setup();
     const { requests } = backend();
     renderApp(`/courses/${course}/questions`);
 
     expect(await screen.findByText("Essential")).toBeInTheDocument();
-    expect(screen.getByText("Extra")).toBeInTheDocument();
+    expect(screen.getByText("Useful")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Priority"), "1");
     expect(screen.getByText("Che cos'è il mutuo?")).toBeInTheDocument();
     expect(screen.queryByText("Che cos'è il deposito?")).not.toBeInTheDocument();
@@ -159,6 +176,8 @@ describe("question manager", () => {
     const edit = await screen.findAllByRole("button", { name: "Edit" });
     await user.click(edit[0]!);
     const form = screen.getByRole("form", { name: "Edit question" });
+    // Every priority a question can have, or saving would quietly change it.
+    expect(within(within(form).getByLabelText("Priority")).getAllByRole("option").map((o) => (o as HTMLOptionElement).value)).toEqual(["1", "2", "3", "4", "5"]);
     const wording = within(form).getByLabelText("Wording 1");
     await user.clear(wording);
     await user.type(wording, "Definisci il mutuo.");

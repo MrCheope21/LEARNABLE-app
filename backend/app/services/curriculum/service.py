@@ -23,13 +23,15 @@ Privacy (spec §70, §94): source text and AI output are never logged, only ids 
 
 import logging
 import uuid
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import Select, func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload, sessionmaker
+from sqlalchemy.orm import Session, load_only, selectinload, sessionmaker
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.ai.provider import AIProvider, ChapterCurriculumResult, CurriculumResult
 from app.ai.schemas import (
@@ -74,6 +76,10 @@ MAX_EXISTING_CONCEPTS_SHOWN = 500
 _NO_MATERIAL = "There is no processed study material to build a curriculum from."
 _NO_NEW_MATERIAL = "All of this material has already been analyzed."
 _INSUFFICIENT = "The study material doesn't contain enough to build a curriculum from."
+_INSUFFICIENT_PART = (
+    "This part of the material doesn't contain enough to build a curriculum from. "
+    "Analyze again to go on with the rest."
+)
 _NOTHING_GROUNDED = (
     "The AI proposed nothing that it could tie to your study material, so the proposal was "
     "discarded."
@@ -264,8 +270,9 @@ def generate_proposal(
         course = db.get(Course, proposal.course_id)
         if course is None:
             return
-        passages, chunk_refs, fully_sent = _collect_passages(
-            db, course.id, document_ids, max_context_chars
+        starts = _starts(db, course.id, document_ids)
+        passages, chunk_refs, read_up_to = _collect_passages(
+            db, course.id, document_ids, starts, max_context_chars
         )
         refs = _Refs(chunks=chunk_refs, topics={}, concepts={})
         if proposal.chapter_id is None:
@@ -286,7 +293,9 @@ def generate_proposal(
             )
         proposal.passages_used = len(passages)
         proposal.passages_total = _count_chunks(db, course.id, document_ids)
-        proposal.document_ids = [str(d) for d in fully_sent]
+        proposal.passages_before = sum(starts.values())
+        proposal.read_up_to = {str(d): n for d, n in read_up_to.items()}
+        proposal.document_ids = [str(d) for d in _read_in_full(db, course.id, read_up_to)]
         _commit_or_rollback(db)
 
     result: CurriculumResult | ChapterCurriculumResult | None = None
@@ -314,6 +323,11 @@ def generate_proposal(
             proposal.error_message = failure
         else:
             _store_result(proposal, result, refs)
+            in_parts = proposal.passages_used < proposal.passages_total
+            if in_parts and not result.output.context_sufficient:
+                # An index, a preface: nothing to accept here, and the rest is still to be read.
+                _mark_read(db, proposal)
+                proposal.error_message = _INSUFFICIENT_PART
         _commit_or_rollback(db)
 
 
@@ -321,26 +335,19 @@ def _collect_passages(
     db: Session,
     course_id: uuid.UUID,
     document_ids: list[uuid.UUID],
+    starts: dict[uuid.UUID, int],
     max_chars: int,
-) -> tuple[list[SourcePassage], dict[str, uuid.UUID], list[uuid.UUID]]:
-    """Passages in document order until the character budget is spent. Returns them, the
-    ref → chunk id map for grounding the answer, and the documents sent in full."""
-    per_document = dict(
-        db.execute(
-            select(DocumentChunk.document_id, func.count())
-            .where(
-                DocumentChunk.course_id == course_id, DocumentChunk.document_id.in_(document_ids)
-            )
-            .group_by(DocumentChunk.document_id)
-        )
-        .tuples()
-        .all()
-    )
+) -> tuple[list[SourcePassage], dict[str, uuid.UUID], dict[uuid.UUID, int]]:
+    """Passages in document order, each document from where it was left, until the character
+    budget is spent. Returns them, the ref → chunk id map for grounding the answer, and how many
+    passages of each document sent have now been read."""
     passages: list[SourcePassage] = []
     chunk_ids: dict[str, uuid.UUID] = {}
-    sent: dict[uuid.UUID, int] = {}
+    read_up_to: dict[uuid.UUID, int] = {}
     used = 0
     for chunk, filename in db.execute(_chunks_query(course_id, document_ids)).yield_per(200):
+        if chunk.position < starts.get(chunk.document_id, 0):
+            continue
         if passages and used + len(chunk.text) > max_chars:
             break
         ref = f"S{len(passages) + 1}"
@@ -355,10 +362,53 @@ def _collect_passages(
             )
         )
         chunk_ids[ref] = chunk.id
-        sent[chunk.document_id] = sent.get(chunk.document_id, 0) + 1
+        read_up_to[chunk.document_id] = chunk.position + 1
         used += len(chunk.text)
-    fully_sent = [doc for doc, total in per_document.items() if sent.get(doc, 0) == total]
-    return passages, chunk_ids, fully_sent
+    return passages, chunk_ids, read_up_to
+
+
+def _starts(
+    db: Session, course_id: uuid.UUID, document_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, int]:
+    """Passages of each document earlier analyses have read. One analyzed in full and asked for
+    again starts over."""
+    return dict(
+        db.execute(
+            select(Document.id, Document.analyzed_passages).where(
+                Document.course_id == course_id,
+                Document.id.in_(document_ids),
+                Document.analyzed_at.is_(None),
+            )
+        )
+        .tuples()
+        .all()
+    )
+
+
+def _read_in_full(
+    db: Session, course_id: uuid.UUID, read_up_to: dict[uuid.UUID, int]
+) -> list[uuid.UUID]:
+    totals = db.execute(
+        select(DocumentChunk.document_id, func.count())
+        .where(DocumentChunk.course_id == course_id, DocumentChunk.document_id.in_(read_up_to))
+        .group_by(DocumentChunk.document_id)
+    ).tuples()
+    return [document for document, total in totals if read_up_to[document] >= total]
+
+
+def _mark_read(db: Session, proposal: CurriculumProposal) -> None:
+    """The proposal's passages are done with: its documents are analyzed, or, when they have
+    more, the next analysis starts from there."""
+    read_up_to = proposal.read_up_to or {}
+    in_full = set(proposal.document_ids or [])
+    for document in db.scalars(
+        select(Document).where(
+            Document.course_id == proposal.course_id,
+            Document.id.in_([uuid.UUID(d) for d in {*read_up_to, *in_full}]),
+        )
+    ):
+        document.analyzed_passages = read_up_to.get(str(document.id), 0)
+        document.analyzed_at = utc_now() if str(document.id) in in_full else None
 
 
 def _existing_structure(db: Session, chapter: Chapter, refs: _Refs) -> list[ExistingTopic]:
@@ -596,6 +646,7 @@ def to_read(db: Session, proposal: CurriculumProposal) -> CurriculumProposalRead
         ],
         topics=None if raw_topics is None else [topic_read(t) for t in raw_topics],
         document_ids=[uuid.UUID(d) for d in proposal.document_ids or []],
+        passages_before=proposal.passages_before,
         passages_used=proposal.passages_used,
         passages_total=proposal.passages_total,
         dropped_concepts=proposal.dropped_concepts,
@@ -733,8 +784,8 @@ class _Applier:
 def apply_proposal(
     db: Session, user_id: uuid.UUID, proposal_id: uuid.UUID, payload: CurriculumApply
 ) -> list[Chapter]:
-    """Creates the user's reviewed tree in one transaction and marks the proposal's documents
-    analyzed. Concepts start NOT_STUDIED (spec §20: never activated automatically)."""
+    """Creates the user's reviewed tree in one transaction and marks the passages it
+    was made from as read. Concepts start NOT_STUDIED (spec §20: never activated automatically)."""
     proposal = get_owned_proposal(db, user_id, proposal_id)
     if proposal.status is not Status.READY:
         raise ConflictError(
@@ -771,16 +822,9 @@ def apply_proposal(
         _apply_topics(db, applier, proposal.chapter_id, payload.topics)
 
     applier.link_sources()
-    now = utc_now()
-    for document in db.scalars(
-        select(Document).where(
-            Document.course_id == course_id,
-            Document.id.in_([uuid.UUID(d) for d in proposal.document_ids or []]),
-        )
-    ):
-        document.analyzed_at = now
+    _mark_read(db, proposal)
     proposal.status = Status.APPLIED
-    proposal.applied_at = now
+    proposal.applied_at = utc_now()
     db.commit()
     return get_outline(db, user_id, course_id)
 
@@ -856,16 +900,49 @@ def _apply_topics(
 
 
 def get_outline(db: Session, user_id: uuid.UUID, course_id: uuid.UUID) -> list[Chapter]:
-    """The Course's whole hierarchy in three queries, not one per row."""
+    """The Course's whole hierarchy in three queries, not one per row. The tree is put together
+    here: a third less work than `selectinload`, which a large Course feels."""
     get_owned_course(db, user_id, course_id)
-    stmt = (
-        select(Chapter)
-        .where(Chapter.course_id == course_id)
-        .order_by(Chapter.order, Chapter.created_at)
-        .options(selectinload(Chapter.topics).selectinload(Topic.concepts))
-        .execution_options(populate_existing=True)
+    concepts: dict[uuid.UUID, list[Concept]] = defaultdict(list)
+    for concept in db.scalars(
+        select(Concept)
+        .where(Concept.course_id == course_id)
+        .order_by(Concept.order, Concept.created_at)
+        # Every column of ConceptRead: one left out would be read again, a query per Concept.
+        .options(
+            load_only(
+                Concept.topic_id,
+                Concept.chapter_id,
+                Concept.course_id,
+                Concept.title,
+                Concept.description,
+                Concept.order,
+                Concept.study_state,
+                Concept.needs_source_review,
+                Concept.item_generation_status,
+                Concept.item_generation_error,
+            )
+        )
+    ):
+        concepts[concept.topic_id].append(concept)
+    topics: dict[uuid.UUID, list[Topic]] = defaultdict(list)
+    for topic in db.scalars(
+        select(Topic).where(Topic.course_id == course_id).order_by(Topic.order)
+    ):
+        topics[topic.chapter_id].append(topic)
+        set_committed_value(topic, "concepts", concepts[topic.id])
+        for concept in concepts[topic.id]:
+            set_committed_value(concept, "topic", topic)  # for Concept.is_reviewable
+    chapters = list(
+        db.scalars(
+            select(Chapter)
+            .where(Chapter.course_id == course_id)
+            .order_by(Chapter.order, Chapter.created_at)
+        )
     )
-    return list(db.scalars(stmt).all())
+    for chapter in chapters:
+        set_committed_value(chapter, "topics", topics[chapter.id])
+    return chapters
 
 
 def list_concept_sources(

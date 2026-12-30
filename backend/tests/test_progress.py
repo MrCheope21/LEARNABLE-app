@@ -159,7 +159,12 @@ def test_review_load_buckets_follow_the_users_calendar_day(client, course, db_se
     assert load["due_now"] + load["later_today"] == 2
     assert (load["tomorrow"], load["next_7_days"], load["later"]) == (2, 1, 1)
     assert load["new_to_learn"] == 1
-    assert progress(client, headers, course_id, 120)["review_load"] == load
+    # The same counts on the progress page (the planner rows carry their own moment).
+    shown = progress(client, headers, course_id, 120)["review_load"]
+    assert {k: v for k, v in shown.items() if k != "horizons"} == {
+        k: v for k, v in load.items() if k != "horizons"
+    }
+    assert [h["items"] for h in shown["horizons"]] == [h["items"] for h in load["horizons"]]
 
 
 def test_paused_and_inactive_items_are_not_review_load(client, course, db_session):

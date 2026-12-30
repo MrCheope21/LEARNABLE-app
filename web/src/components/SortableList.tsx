@@ -19,7 +19,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { useMutation } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { AUTHOR_ORDER, useReadOnlyCourse } from "./CourseAccess";
+import { useI18n } from "../i18n";
+import { useReadOnlyCourse } from "./CourseAccess";
 import { ErrorBanner } from "./QueryState";
 
 type Props<T extends { id: string }> = {
@@ -39,16 +40,35 @@ type Props<T extends { id: string }> = {
  * Space). The new order shows at once and is saved in the background; if saving fails the list
  * returns to the server's order and the error is shown.
  */
-export function SortableList<T extends { id: string }>({
+export function SortableList<T extends { id: string }>(props: Props<T>) {
+  const { t } = useI18n();
+  // In a course only its author orders, nothing here ever moves: no drag machinery for its rows.
+  if (!useReadOnlyCourse()) return <DraggableList {...props} />;
+  return (
+    <>
+      <ul className={listClass(props.className)}>
+        {props.items.map((item) => (
+          <li key={item.id} className="sortable-row">
+            <div className="sortable-content">{props.renderItem(item)}</div>
+          </li>
+        ))}
+      </ul>
+      {props.items.length > 1 && <p className="hint">{t("course.authorOrder")}</p>}
+    </>
+  );
+}
+
+const listClass = (className = "") => `sortable-list ${className}`.trim();
+
+function DraggableList<T extends { id: string }>({
   items,
   itemLabel,
   onReorder,
   renderItem,
-  disabledReason: reason,
-  className = "",
+  disabledReason,
+  className,
 }: Props<T>) {
-  const readOnly = useReadOnlyCourse();
-  const disabledReason = readOnly ? AUTHOR_ORDER : reason;
+  const { t } = useI18n();
   // The optimistic order, tied to the `items` it was made from: once the refetch delivers a new
   // list (or the save fails), the server's order shows again. No effect needed to reset it.
   const [pending, setPending] = useState<{ base: T[]; order: T[] } | null>(null);
@@ -65,16 +85,16 @@ export function SortableList<T extends { id: string }>({
 
   const labelOf = (id: UniqueIdentifier) => {
     const item = shown.find((i) => i.id === id);
-    return item ? itemLabel(item) : "Item";
+    return item ? itemLabel(item) : t("drag.item");
   };
   const positionOf = (id: UniqueIdentifier) => shown.findIndex((i) => i.id === id) + 1;
   const announcements: Announcements = {
-    onDragStart: ({ active }) => `Picked up ${labelOf(active.id)}, position ${positionOf(active.id)} of ${shown.length}.`,
+    onDragStart: ({ active }) => t("drag.pickedUp", { label: labelOf(active.id), pos: positionOf(active.id), total: shown.length }),
     onDragOver: ({ active, over }) =>
-      over ? `${labelOf(active.id)} is now at position ${positionOf(over.id)} of ${shown.length}.` : undefined,
+      over ? t("drag.over", { label: labelOf(active.id), pos: positionOf(over.id), total: shown.length }) : undefined,
     onDragEnd: ({ active, over }) =>
-      over ? `${labelOf(active.id)} dropped at position ${positionOf(over.id)} of ${shown.length}.` : `${labelOf(active.id)} dropped.`,
-    onDragCancel: ({ active }) => `Moving ${labelOf(active.id)} cancelled.`,
+      over ? t("drag.dropped", { label: labelOf(active.id), pos: positionOf(over.id), total: shown.length }) : t("drag.droppedPlain", { label: labelOf(active.id) }),
+    onDragCancel: ({ active }) => t("drag.cancelled", { label: labelOf(active.id) }),
   };
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
@@ -89,7 +109,7 @@ export function SortableList<T extends { id: string }>({
     <>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd} accessibility={{ announcements }}>
         <SortableContext items={shown} strategy={verticalListSortingStrategy} disabled={!sortable}>
-          <ul className={`sortable-list ${className}`.trim()}>
+          <ul className={listClass(className)}>
             {shown.map((item) => (
               <SortableRow key={item.id} id={item.id} label={itemLabel(item)} sortable={sortable}>
                 {renderItem(item)}
@@ -105,6 +125,7 @@ export function SortableList<T extends { id: string }>({
 }
 
 function SortableRow({ id, label, sortable, children }: { id: string; label: string; sortable: boolean; children: ReactNode }) {
+  const { t } = useI18n();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id });
   return (
     <li
@@ -117,7 +138,7 @@ function SortableRow({ id, label, sortable, children }: { id: string; label: str
           type="button"
           ref={setActivatorNodeRef}
           className="drag-handle"
-          aria-label={`Reorder ${label}`}
+          aria-label={t("drag.reorder", { label })}
           {...attributes}
           {...listeners}
         >

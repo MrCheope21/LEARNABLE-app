@@ -1,8 +1,11 @@
+from datetime import date
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel
 
 from app.models.enums import StudyState
+from app.schemas.dashboard import PlannerHorizon
 
 
 class CurriculumProgress(BaseModel):
@@ -70,10 +73,34 @@ class ReviewLoad(BaseModel):
     next_7_days: int  # after tomorrow, up to 7 days from today
     later: int
     new_to_learn: int
+    # The dashboard's rows for this course alone: due now, within 1h, 4h, 1d, 3d, 7d (cumulative).
+    horizons: list[PlannerHorizon] = []
+
+
+class ExamPlan(BaseModel):
+    """With an exam date on the course: what it takes to get there."""
+
+    date: date
+    # Whole days from the user's today to the exam (0: today; negative: it has passed).
+    days_left: int
+    # Questions not learned yet.
+    new_left: int
+    # New questions a day that finish them with the last days left for review only.
+    new_per_day: int
+    # New questions a day over the last 7 days.
+    pace: float
+    # "done": nothing new left; "past": the date has gone by.
+    status: Literal["on_track", "behind", "done", "past"]
+
+
+class ExamDate(BaseModel):
+    # Null removes it.
+    date: date | None
 
 
 class CourseProgress(BaseModel):
     course_id: UUID
+    exam: ExamPlan | None = None
     curriculum: CurriculumProgress
     memory: MemoryProgress
     review_load: ReviewLoad

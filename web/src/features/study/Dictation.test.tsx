@@ -108,4 +108,31 @@ describe("voice answers", () => {
     expect(screen.queryByRole("button", { name: "Speak your answer" })).not.toBeInTheDocument();
     expect(screen.getByText(/Voice answers need Chrome, Edge or Safari/)).toBeInTheDocument();
   });
+
+  it("stops listening when the question is skipped, and what is still said goes nowhere", async () => {
+    (window as unknown as Record<string, unknown>).webkitSpeechRecognition = FakeRecognition;
+    const first = { ...fixtures.card_learn.card, introduction: null };
+    const second = { ...first, learning_item_id: "i2", question: { ...first.question, id: "q2", text: "What is a loan?" } };
+    mockApi([
+      ["POST", /\/review-sessions$/, ok(fixtures.session)],
+      ["GET", /\/review-sessions\/[^/]+\/next$/, ok({ ...fixtures.card_learn, card: first })],
+      ["POST", /\/review-sessions\/[^/]+\/skip$/, ok({ ...fixtures.card_learn, card: second })],
+      ["GET", /\/courses\/[^/]+$/, ok({ id: course, title: "Diritto", language: "it" })],
+    ]);
+    const user = userEvent.setup();
+    renderApp(`/study/${course}?intent=LEARN`);
+    await user.click(await screen.findByRole("button", { name: "Speak your answer" }));
+    const recognition = FakeRecognition.last!;
+
+    await user.click(screen.getByRole("button", { name: /Skip/ }));
+    expect(await screen.findByRole("heading", { name: "What is a loan?" })).toBeInTheDocument();
+    expect(recognition.started).toBe(false);
+    act(() => recognition.say("said for the question before"));
+    expect(screen.getByLabelText("Your answer")).toHaveValue("");
+    // The microphone is free for this question.
+    await user.click(screen.getByRole("button", { name: "Speak your answer" }));
+    expect(FakeRecognition.last).not.toBe(recognition);
+    act(() => FakeRecognition.last!.say("money lent"));
+    expect(screen.getByLabelText("Your answer")).toHaveValue("money lent");
+  });
 });
