@@ -80,11 +80,11 @@ def discount_quote(
     listing_id: uuid.UUID,
     code: str = Query(max_length=40),
     db: Session = DB,
-    _user: User = CurrentUser,
+    user: User = CurrentUser,
     _limit: None = Depends(per_user("discount_quote", 60, 3600)),
 ) -> DiscountQuote:
     """What a discount code makes the price (422 `invalid_code` when it can't be used)."""
-    return payments.quote(db, listing_id, code)
+    return payments.quote(db, user, listing_id, code)
 
 
 @router.get("/courses/{course_id}/marketplace/discounts", response_model=list[DiscountRead])
@@ -129,8 +129,15 @@ def refund_order(
 ) -> None:
     """The author gives the buyer their money back; the course leaves the buyer's courses."""
     refunded = payments.refund(db, user, order_id, gateway)
+    _take_access_back(db, storage, refunded)
+
+
+def _take_access_back(db: Session, storage: DocumentStorage, refunded: MarketplaceOrder) -> None:
     listing = db.get(MarketplaceListing, refunded.listing_id)
-    keys = marketplace.revoke(db, refunded.buyer_id, listing) if listing else []
+    db.flush()
+    keys: list[str] = []
+    if listing is not None and not payments.paid_otherwise(db, refunded):
+        keys = marketplace.revoke(db, refunded.buyer_id, listing)
     db.commit()
     delete_course_files(storage, keys)
 
@@ -155,20 +162,25 @@ def sales(db: Session = DB, user: User = CurrentUser) -> Sales:
     return payments.sales(db, user)
 
 
+async def _body(request: Request) -> bytes:
+    payload = await request.body()
+    if len(payload) > 512_000:
+        raise InvalidRequestError("Payload too large.")
+    return payload
+
+
 @router.post("/payments/stripe/webhook", status_code=status.HTTP_204_NO_CONTENT)
-async def stripe_webhook(
-    request: Request,
+def stripe_webhook(
+    payload: bytes = Depends(_body),
     stripe_signature: str = Header(default=""),
     db: Session = DB,
     gateway: PaymentGateway | None = Gateway,
     storage: DocumentStorage = Depends(get_document_storage),
 ) -> None:
-    """Called by Stripe, not by a browser: no session, the signature is the proof."""
+    """Called by Stripe, not by a browser: no session, the signature is the proof. Not async:
+    giving a course writes all of it, and the event loop serves everybody."""
     if gateway is None:
         raise NotFoundError("Not found")
-    payload = await request.body()
-    if len(payload) > 512_000:
-        raise InvalidRequestError("Payload too large.")
     event = gateway.parse_event(payload, stripe_signature)
     if event is None:
         return
@@ -187,6 +199,4 @@ async def stripe_webhook(
         payments.notify_sale(db, paid_order, listing)
         db.commit()
     else:
-        keys = marketplace.revoke(db, paid_order.buyer_id, listing)
-        db.commit()
-        delete_course_files(storage, keys)
+        _take_access_back(db, storage, paid_order)

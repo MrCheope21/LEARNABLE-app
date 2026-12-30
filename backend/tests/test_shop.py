@@ -3,15 +3,20 @@ announcements to the people who have a course."""
 
 import hashlib
 import hmac
+import inspect
 import json
 import time
 import uuid
 
+import httpx
 import pytest
+from sqlalchemy import select
+from sqlalchemy.orm.attributes import set_committed_value
 from test_marketplace import API, PUBLISH, acquire, publish
 from test_marketplace import author as author
 from test_review import item
 
+from app.api.payments import stripe_webhook
 from app.core.config import get_settings
 from app.core.errors import InvalidRequestError
 from app.main import app
@@ -30,6 +35,10 @@ class FakeGateway:
         self.ready = False
         self.checkouts = []
         self.refunds = []
+        self.closed = []
+
+    def expire_checkout(self, session_id):
+        self.closed.append(session_id)
 
     def refund(self, payment_id):
         self.refunds.append(payment_id)
@@ -580,3 +589,164 @@ def test_free_sample_refund_from_the_app_and_discount_codes(
         headers=author["headers"],
     )
     assert removed.status_code == 204
+
+
+# --- Payments: two at once, the last code, a slow provider ---
+
+
+@pytest.fixture
+def paid_listing(client, author, gateway):
+    onboard(client, author["headers"], gateway)
+    return publish(client, author, {**PUBLISH, "price_cents": 1000}).json()
+
+
+def _buy(client, headers, listing, code=""):
+    return client.post(
+        f"{API}/marketplace/listings/{listing['id']}/checkout", json={"code": code}, headers=headers
+    )
+
+
+def test_buying_again_closes_the_payment_page_left_open(
+    client, auth_headers, gateway, paid_listing
+):
+    buyer = auth_headers("buyer@example.com")
+    assert _buy(client, buyer, paid_listing).status_code == 200
+    assert _buy(client, buyer, paid_listing).status_code == 200
+    assert gateway.closed == ["cs_1"]  # it could have been paid as well
+    # Somebody else's page is theirs.
+    _buy(client, auth_headers("other@example.com"), paid_listing)
+    assert gateway.closed == ["cs_1"]
+
+
+def test_refunding_one_of_two_payments_keeps_the_course(
+    client, auth_headers, author, gateway, paid_listing
+):
+    buyer = auth_headers("buyer@example.com")
+    _buy(client, buyer, paid_listing)
+    _buy(client, buyer, paid_listing)
+    for n in (1, 2):
+        paid = webhook(client, kind="paid", session_id=f"cs_{n}", payment_id=f"pi_{n}")
+        assert paid.status_code == 204
+    sales = client.get(f"{API}/marketplace/sales", headers=author["headers"]).json()
+    assert sales["count"] == 2
+
+    refund = f"{API}/marketplace/orders/{sales['items'][0]['id']}/refund"
+    assert client.post(refund, headers=author["headers"]).status_code == 204
+    assert len(client.get(f"{API}/courses", headers=buyer).json()) == 1
+    # The other one too, this time from the provider's own pages.
+    [left] = {"pi_1", "pi_2"} - set(gateway.refunds)
+    webhook(client, kind="refunded", payment_id=left)
+    assert client.get(f"{API}/courses", headers=buyer).json() == []
+
+
+def test_a_code_for_one_cannot_be_used_by_two(client, auth_headers, author, gateway, paid_listing):
+    made = client.post(
+        f"{API}/courses/{author['course']['id']}/marketplace/discounts",
+        json={"code": "PRIMO", "percent_off": 50, "max_uses": 1},
+        headers=author["headers"],
+    )
+    assert made.status_code == 201, made.text
+    first, second = auth_headers("one@example.com"), auth_headers("two@example.com")
+    assert _buy(client, first, paid_listing, "PRIMO").status_code == 200
+    # Taken while the first is on the payment page...
+    refused = _buy(client, second, paid_listing, "PRIMO")
+    assert refused.json()["details"]["reason"] == "invalid_code"
+    # ...who may start again with it...
+    assert _buy(client, first, paid_listing, "PRIMO").status_code == 200
+    # ...and free again once they gave up.
+    webhook(client, kind="expired", session_id="cs_2")
+    assert _buy(client, second, paid_listing, "PRIMO").status_code == 200
+
+
+def test_nothing_is_locked_while_the_provider_is_asked(
+    client, auth_headers, gateway, paid_listing, db_session
+):
+    """A provider that takes twenty seconds must not stop everybody else's answers."""
+    buyer = auth_headers("buyer@example.com")
+    real, writing = gateway.create_checkout, []
+
+    def slow(**kwargs):
+        writing.append(db_session.in_transaction() and bool(db_session.new or db_session.dirty))
+        writing.append(db_session.connection().connection.in_transaction)
+        return real(**kwargs)
+
+    gateway.create_checkout = slow
+    assert _buy(client, buyer, paid_listing).status_code == 200
+    assert writing == [False, False]
+
+
+def test_a_payment_that_could_not_start_leaves_nothing_open(
+    client, auth_headers, gateway, paid_listing, db_session
+):
+    buyer = auth_headers("buyer@example.com")
+
+    def down(**_kwargs):
+        raise payments.PaymentsUnavailableError("The payment service can't be reached.")
+
+    gateway.create_checkout = down
+    assert _buy(client, buyer, paid_listing).status_code == 503
+    db_session.expire_all()
+    [order] = db_session.scalars(select(MarketplaceOrder))
+    assert order.status == "EXPIRED"
+
+
+def test_money_that_arrives_after_the_page_expired_still_gives_the_course(
+    client, auth_headers, gateway, paid_listing
+):
+    buyer = auth_headers("buyer@example.com")
+    _buy(client, buyer, paid_listing)
+    webhook(client, kind="expired", session_id="cs_1")
+    webhook(client, kind="paid", session_id="cs_1", payment_id="pi_1")
+    assert len(client.get(f"{API}/courses", headers=buyer).json()) == 1
+
+
+def test_the_webhook_works_outside_the_event_loop():
+    """Giving a course writes thousands of rows: on the event loop the whole site would wait."""
+    assert not inspect.iscoroutinefunction(stripe_webhook)
+
+
+def test_a_refund_already_made_counts_as_made(monkeypatch):
+    """Pressed twice, or made in Stripe's own pages a moment before."""
+    gateway = payments.StripeGateway("sk_test", "whsec")
+    answers = {"charge_already_refunded": None, "insufficient_funds": "refused"}
+    for code, problem in answers.items():
+        reply = httpx.Response(400, json={"error": {"code": code}})
+        monkeypatch.setattr(payments.httpx, "request", lambda *_a, reply=reply, **_k: reply)
+        if problem is None:
+            gateway.refund("pi_1")
+        else:
+            with pytest.raises(payments.PaymentsUnavailableError, match=problem):
+                gateway.refund("pi_1")
+
+
+def test_a_refund_pressed_twice_is_told_once(client, auth_headers, author, gateway, paid_listing):
+    buyer = auth_headers("buyer@example.com")
+    _buy(client, buyer, paid_listing)
+    webhook(client, kind="paid", session_id="cs_1", payment_id="pi_1")
+    sales = client.get(f"{API}/marketplace/sales", headers=author["headers"]).json()
+    url = f"{API}/marketplace/orders/{sales['items'][0]['id']}/refund"
+    real = gateway.refund
+
+    def refund(payment_id):
+        gateway.refund = real
+        # The second press goes through while the first waits for the provider.
+        assert client.post(url, headers=author["headers"]).status_code == 204
+
+    gateway.refund = refund
+    assert client.post(url, headers=author["headers"]).status_code == 204
+    assert client.get(f"{API}/courses", headers=buyer).json() == []
+    assert [n["kind"] for n in notes(client, buyer)].count("order_refunded") == 1
+
+
+def test_the_same_payment_confirmed_twice_at_once_counts_once(
+    client, auth_headers, gateway, paid_listing, db_session
+):
+    buyer = auth_headers("buyer@example.com")
+    _buy(client, buyer, paid_listing)
+    [order] = db_session.scalars(select(MarketplaceOrder))
+    webhook(client, kind="paid", session_id="cs_1", payment_id="pi_1")
+    # What a second delivery had read before the first one was saved.
+    db_session.refresh(order)
+    set_committed_value(order, "status", "PENDING")
+    event = PaymentEvent("paid", session_id="cs_1", payment_id="pi_1")
+    assert payments.apply_event(db_session, event) is None

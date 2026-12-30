@@ -4,12 +4,14 @@ import uuid
 
 import pytest
 from conftest import DEFAULT_PASSWORD
+from pydantic import ValidationError
 from sqlalchemy import select
 from test_community import make_friends, make_learner, uid
 from test_marketplace import API, PUBLISH, acquire, publish
 from test_marketplace import author as author
 
 from app.models.user import User
+from app.schemas.community import PushSubscribe
 
 
 def _notifications(client, headers, kind):
@@ -270,7 +272,7 @@ def test_review_reminder_once_a_day_when_questions_are_due(client, auth_headers,
         ada = make_learner(client, auth_headers, db_session, "ada@example.com", "Ada")
         client.patch(f"{API}/auth/me", json={"language": "it"}, headers=ada["headers"])
         sub = {
-            "endpoint": "https://push.example/abc",
+            "endpoint": "https://fcm.googleapis.com/fcm/send/abc",
             "keys": {"p256dh": "k" * 40, "auth": "a" * 16},
         }
         status = client.post(f"{API}/push/subscribe", json=sub, headers=ada["headers"]).json()
@@ -294,7 +296,7 @@ def test_review_reminder_once_a_day_when_questions_are_due(client, auth_headers,
         assert push.send_reminders(db_session, fake, evening) == 1
         assert fake.sent == [
             (
-                "https://push.example/abc",
+                "https://fcm.googleapis.com/fcm/send/abc",
                 {
                     "title": "È ora di ripassare",
                     "body": "Hai 1 domande da ripassare.",
@@ -304,10 +306,35 @@ def test_review_reminder_once_a_day_when_questions_are_due(client, auth_headers,
         ]
         assert push.send_reminders(db_session, fake, evening) == 0  # once a day
         # A browser that unsubscribed is forgotten.
-        fake.gone.add("https://push.example/abc")
+        fake.gone.add("https://fcm.googleapis.com/fcm/send/abc")
         assert push.send_reminders(db_session, fake, evening + timedelta(days=1)) == 0
         assert client.get(f"{API}/push", headers=ada["headers"]).json()["devices"] == 0
         off = client.put(f"{API}/push/reminder", json={"hour": None}, headers=ada["headers"])
         assert off.json()["reminder_hour"] is None
     finally:
         app.dependency_overrides.pop(push.get_push_sender, None)
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "accepted"),
+    [
+        ("https://fcm.googleapis.com/fcm/send/abc", True),
+        ("https://updates.push.services.mozilla.com/wpush/v2/abc", True),
+        ("https://web.push.apple.com/abc", True),
+        ("https://wns2-par02p.notify.windows.com/w/?token=abc", True),
+        ("https://169.254.169.254/computeMetadata/v1/", False),
+        ("https://localhost:8000/health", False),
+        ("https://evil.example/fcm.googleapis.com", False),
+        ("https://fcm.googleapis.com.evil.example/x", False),
+        ("https://fcm.googleapis.com@evil.example/x", False),
+        ("https://fcm.googleapis.com:8443/x", False),
+        ("http://fcm.googleapis.com/fcm/send/abc", False),
+    ],
+)
+def test_pushes_go_only_to_the_browsers_own_services(endpoint, accepted):
+    body = {"endpoint": endpoint, "keys": {"p256dh": "k" * 40, "auth": "a" * 16}}
+    if accepted:
+        assert PushSubscribe.model_validate(body).endpoint == endpoint
+    else:
+        with pytest.raises(ValidationError):
+            PushSubscribe.model_validate(body)

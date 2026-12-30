@@ -3,9 +3,10 @@ anything about their courses or answers. Only people who opted in appear at all.
 
 from enum import StrEnum
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from app.schemas.common import InputModel, UTCTimestamp
 
@@ -170,10 +171,25 @@ class PushKeys(InputModel):
     auth: Annotated[str, Field(min_length=4, max_length=100)]
 
 
+# The browser makers' push services. The server sends requests to these addresses: any other
+# would let a user point it at whatever they like, its own private network included.
+_PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", "jmt17.google.com")  # Chrome, Edge…
+_PUSH_DOMAINS = (".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com")
+
+
+def _push_service(endpoint: str) -> str:
+    url = urlsplit(endpoint)
+    host = (url.hostname or "").lower()
+    known = host in _PUSH_HOSTS or host.endswith(_PUSH_DOMAINS)
+    if url.scheme != "https" or not known or url.netloc.lower() != host:
+        raise ValueError("Not a known browser push service.")
+    return endpoint
+
+
 class PushSubscribe(InputModel):
     """What the browser's `pushManager.subscribe()` returns."""
 
-    endpoint: Annotated[str, Field(min_length=10, max_length=1000, pattern=r"^https://")]
+    endpoint: Annotated[str, Field(min_length=10, max_length=1000), AfterValidator(_push_service)]
     keys: PushKeys
 
 
