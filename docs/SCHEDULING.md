@@ -112,7 +112,7 @@ dataclass.
 
 | Evidence | Outcome |
 |---|---|
-| `context_sufficient: false` | none → the user grades it |
+| `context_sufficient: false` | none → the user grades it. Never the case for a question without source passages: its reference answer is the authority |
 | `UNCERTAIN`, or `confidence` < 0.5 | none |
 | `WRONG` / `MISCONCEPTION` | AGAIN (none if `correctness` > 0.6: self-contradicting) |
 | `PARTIALLY_CORRECT` with `correctness` ≥ 0.6 and `completeness` ≥ 0.5 | HARD |

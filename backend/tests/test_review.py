@@ -14,13 +14,14 @@ from sqlalchemy import event, select, update
 
 from app.ai.factory import get_ai_provider
 from app.ai.mock import MockAIProvider
-from app.ai.schemas import EvaluationOutput
+from app.ai.schemas import EvaluationOutput, SourcePassage
 from app.core.errors import AIInvalidOutputError, AIUnavailableError
 from app.db.types import utc_now
 from app.main import app
 from app.models.enums import EvaluationClassification
 from app.models.learning import ReviewState
 from app.models.review import Answer, Evaluation, Review
+from app.services.review import evaluation as evaluation_service
 
 FULL = "Il mutuo prevede la consegna di denaro e l'obbligo di restituzione."
 PARTIAL = "Si ha la consegna di denaro."
@@ -496,7 +497,9 @@ def test_without_ai_the_user_grades_themselves(client, course, db_session):
     assert card(client, headers, session["id"])["done"] is True
 
 
-def test_insufficient_context_is_not_guessed_and_is_kept(client, course):
+def test_insufficient_context_is_not_guessed_and_is_kept(client, course, monkeypatch):
+    passage = SourcePassage("S1", "notes.pdf", 1, 1, None, "Something else.")
+    monkeypatch.setattr(evaluation_service, "item_passages", lambda db, item: [passage])
     headers, course_id, _, topic_id = course
     item(client, headers, concept(client, headers, topic_id)["id"])
     session = start(client, headers, course_id).json()
@@ -519,6 +522,28 @@ def test_insufficient_context_is_not_guessed_and_is_kept(client, course):
     assert (result["resolved_outcome"], result["needs_self_grade"]) == (None, True)
     retry = client.post(f"/api/v1/answers/{result['answer_id']}/evaluate", headers=headers)
     assert retry.json()["details"]["reason"] == "evaluation_inconclusive"
+
+
+@pytest.mark.parametrize("sourced", [False, True])
+def test_a_question_without_passages_is_graded_from_its_reference_answer(
+    client, course, monkeypatch, sourced
+):
+    """Hand-written and imported questions have no passages: an evaluator that reports that as
+    insufficient material must not leave the grade to the student."""
+    if sourced:
+        passage = SourcePassage("S1", "notes.pdf", 1, 1, None, "Something else.")
+        monkeypatch.setattr(evaluation_service, "item_passages", lambda db, item: [passage])
+    headers, course_id, _, topic_id = course
+    item(client, headers, concept(client, headers, topic_id)["id"])
+    session = start(client, headers, course_id).json()
+    flagged = scripted(EvaluationClassification.PARTIALLY_CORRECT, 0.7)
+    flagged.context_sufficient = False
+    use_provider(MockAIProvider(evaluation=flagged))
+    result = answer(client, headers, session["id"], FULL).json()
+    assert result["evaluation"]["context_sufficient"] is not sourced
+    assert (result["resolved_outcome"], result["needs_self_grade"]) == (
+        (None, True) if sourced else ("HARD", False)
+    )
 
 
 # --- Overrides and audit (task §5.6) ---

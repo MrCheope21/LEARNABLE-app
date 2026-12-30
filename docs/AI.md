@@ -236,6 +236,8 @@ Course material is the primary source of truth for Course-specific generation an
 (spec §19):
 - If `external_knowledge_mode` is off (default), generation is grounded in Course material,
   evaluation prioritizes Course material, feedback references source material.
+- A question without source passages (hand-written or imported) is evaluated against its reference
+  answer and essential points (`answer_evaluation_v4`).
 - If retrieved context is insufficient, the AI operation returns `context_sufficient: false` /
   `INSUFFICIENT_CONTEXT` — never a hallucinated citation.
 

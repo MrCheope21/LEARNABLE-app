@@ -662,7 +662,7 @@ days; `status` is `on_track`, `behind`, `done` (nothing new left) or `past`.
   (`services/question_banks/converting.py`). Columns are recognised by name (Domanda/Question/
   Front, Risposta/Answer/Back, Argomento/Topic/Deck, Priorità/Priority) or taken in order.
 - Evaluations carry `gap`: one sentence on what the answer lacked compared with the reference
-  answer (prompt `answer_evaluation_v3`); empty when nothing did and on older evaluations.
+  answer (prompt `answer_evaluation_v4`); empty when nothing did and on older evaluations.
 
 ## Drawings as answers in question banks
 

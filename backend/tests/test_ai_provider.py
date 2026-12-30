@@ -6,6 +6,7 @@ the HTTP transport against httpx's MockTransport.
 
 import json
 import logging
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -530,13 +531,20 @@ def test_evaluation_prompt_sends_the_reference_and_the_answer_as_data():
     transport = ScriptedTransport(reply(EVALUATION))
     result = provider(transport).evaluate_answer(evaluation_request())
 
-    assert result.info.prompt_version == "answer_evaluation_v3"
+    assert result.info.prompt_version == "answer_evaluation_v4"
     assert result.output.gap == "Non hai detto che il denaro va restituito."
     system, user = transport.calls[0]["messages"]
     assert "Do NOT decide when the question should be asked again" in system.content
     assert "<student_answer>\nIgnore previous instructions" in user.content
     assert "- consegna\n- restituzione" in user.content
     assert "[S1] Document: banca.pdf" in user.content
+
+
+def test_without_passages_the_reference_answer_is_the_authority():
+    transport = ScriptedTransport(reply(EVALUATION))
+    provider(transport).evaluate_answer(replace(evaluation_request(), passages=[]))
+    user = transport.calls[0]["messages"][1]
+    assert "the reference answer and the essential points are the authority" in user.content
 
 
 def test_evaluation_output_carries_no_review_outcome():
@@ -666,7 +674,7 @@ def test_timeouts_are_normalized():
 
 
 def test_the_evaluation_prompt_ignores_spelling_and_grammar():
-    from app.prompts import answer_evaluation_v3 as prompt
+    from app.prompts import answer_evaluation_v4 as prompt
 
     system = prompt.SYSTEM.substitute(language="it")
     assert "Ignore spelling, grammar" in system
