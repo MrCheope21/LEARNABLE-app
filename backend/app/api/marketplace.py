@@ -4,13 +4,12 @@ import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.api.cleanup import DrawingCleanup
 from app.auth.dependencies import get_current_user
 from app.core.config import get_settings
 from app.core.rate_limit import per_user
-from app.db.session import get_db
+from app.db.session import get_db, get_session_factory
 from app.email.sender import EmailSender, get_email_sender
 from app.models.user import User
 from app.schemas.marketplace import (
@@ -210,14 +209,14 @@ def publish(
     db: Session = DB,
     user: User = CurrentUser,
     storage: DocumentStorage = Storage,
-    cleanup: DrawingCleanup = Depends(),
+    session_factory: sessionmaker[Session] = Depends(get_session_factory),
     gateway: PaymentGateway | None = Gateway,
     sender: EmailSender = Sender,
 ) -> MyListing:
+    """The new version is published at once; the people who have the course get it right after,
+    one course at a time."""
     listing = marketplace.publish(db, storage, user.id, course_id, payload, gateway)
-    # Questions the author removed went from every course with access, answers included.
-    for synced in marketplace.courses_with_access(db, listing.id):
-        cleanup.after(synced)
+    background.add_task(marketplace.bring_up_to_date, session_factory, storage, listing.id)
     if listing.version > 1:
         _email_update(db, background, sender, listing.id, listing.title, payload.update_note)
     return listing

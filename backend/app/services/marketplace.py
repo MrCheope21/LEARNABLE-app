@@ -14,12 +14,16 @@ courses and adding it back is free, and unpublishing only stops new people from 
 Before getting access, a listing shows its presentation and size only (schemas/marketplace.py).
 """
 
+import logging
+import threading
+import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.errors import ConflictError, InvalidRequestError, NotFoundError
 from app.db.types import utc_now
@@ -68,7 +72,14 @@ from app.services.managed_courses import ensure_editable, syncing
 from app.services.review import progress
 from app.storage.documents import DocumentStorage
 
-MAX_ITEMS = 5000
+logger = logging.getLogger(__name__)
+
+# The whole course is one snapshot, read and written in memory: a bound for a small server.
+MAX_ITEMS = 10_000
+# While a course is brought up to date, saved every this many questions (and a pause given to
+# whoever else is using the site).
+SYNC_BATCH = 200
+SYNC_PAUSE_SECONDS = 0.02
 DRAFT, PUBLISHED, UNPUBLISHED = "DRAFT", "PUBLISHED", "UNPUBLISHED"
 
 
@@ -87,8 +98,9 @@ def publish(
     payload: ListingPublish,
     gateway: payments.PaymentGateway | None = None,
 ) -> MyListing:
-    """Publishes the course, or republishes it as a new version: everyone with access gets it
-    and is told, with the author's note about what changed when there is one."""
+    """Publishes the course, or republishes it as a new version: everyone with access is told,
+    with the author's note about what changed when there is one. The caller then runs
+    `bring_up_to_date`, which gives it to them."""
     course = get_owned_course(db, user_id, course_id)
     # A course from the marketplace is someone else's work.
     ensure_editable(course)
@@ -105,10 +117,6 @@ def publish(
             f"Courses with more than {MAX_ITEMS} questions can't be published."
         )
     listing = _listing_of(db, course)
-    old_drawings = [i["key"] for i in _snapshot_items(listing.snapshot) if i["drawing_type"]]
-    old_drawings += [
-        f"q-{i['key']}" for i in _snapshot_items(listing.snapshot) if i.get("question_image_type")
-    ]
     old_version = listing.version
     listing.version += 1
     _set_info(listing, payload)
@@ -120,16 +128,12 @@ def publish(
     listing.chapter_count = len(listing.snapshot["chapters"])
     listing.item_count = item_count
     db.flush()
-    _sync_all(db, storage, listing)
     if old_version >= 1:
         _tell(db, listing, "course_update", payload.update_note, version=listing.version)
     else:
         # The first publication: whoever follows one of its tags hears about it.
         interests.tell_new_course(db, listing)
     db.commit()
-    # The previous version's drawings, now that every course with access has the new ones.
-    for key in old_drawings:
-        storage.delete(_listing_drawing_key(listing.id, old_version, key))
     db.refresh(listing)
     return _mine(db, listing)
 
@@ -155,13 +159,11 @@ def save_info(
         listing.language = course.language
     else:
         # The title and description shown on each course with access.
-        with syncing(db):
-            for managed in db.scalars(
-                select(Course).where(Course.marketplace_listing_id == listing.id)
-            ):
-                managed.title = listing.title
-                managed.description = listing.description[:2000]
-            db.flush()
+        db.execute(
+            update(Course)
+            .where(Course.marketplace_listing_id == listing.id)
+            .values(title=listing.title, description=listing.description[:2000])
+        )
     db.commit()
     db.refresh(listing)
     return _mine(db, listing)
@@ -860,10 +862,6 @@ def revoke(db: Session, user_id: uuid.UUID, listing: MarketplaceListing) -> list
     return keys
 
 
-def courses_with_access(db: Session, listing_id: uuid.UUID) -> list[uuid.UUID]:
-    return list(db.scalars(select(Course.id).where(Course.marketplace_listing_id == listing_id)))
-
-
 def origin(db: Session, course: Course) -> CourseOrigin | None:
     if course.marketplace_listing_id is None:
         return None
@@ -878,23 +876,118 @@ def origin(db: Session, course: Course) -> CourseOrigin | None:
 # --- Keeping courses with access in step with the listing ---
 
 
-def _sync_all(db: Session, storage: DocumentStorage, listing: MarketplaceListing) -> None:
-    courses = db.scalars(select(Course).where(Course.marketplace_listing_id == listing.id)).all()
-    for course in courses:
-        _sync(db, storage, course, listing)
+# One update at a time: two of them would write the same courses.
+_updating = threading.Lock()
+# A course that keeps failing at a version is left alone until the server restarts.
+MAX_ATTEMPTS = 5
+_attempts: Counter[tuple[uuid.UUID, int]] = Counter()
+
+_BEHIND = or_(
+    Course.marketplace_version.is_(None), Course.marketplace_version < MarketplaceListing.version
+)
+
+
+def bring_up_to_date(
+    session_factory: sessionmaker[Session], storage: DocumentStorage, listing_id: uuid.UUID
+) -> None:
+    """After a new version is published, gives it to the courses with access one at a time,
+    each saved on its own: with many of them the site goes on working meanwhile, and one that
+    fails doesn't stop the others. What is left undone (a restart, a failure) is taken up by
+    `finish_updates`."""
+    with _updating:
+        _bring_up_to_date(session_factory, storage, listing_id)
+
+
+def finish_updates(session_factory: sessionmaker[Session], storage: DocumentStorage) -> None:
+    """Gives the current version to the courses an interrupted update left behind. Run at
+    startup and from time to time; does nothing while an update is under way."""
+    if not _updating.acquire(blocking=False):
+        return
+    try:
+        with session_factory() as db:
+            behind = db.scalars(
+                select(MarketplaceListing.id)
+                .join(Course, Course.marketplace_listing_id == MarketplaceListing.id)
+                .where(_BEHIND)
+                .distinct()
+            ).all()
+        for listing_id in behind:
+            _bring_up_to_date(session_factory, storage, listing_id)
+    finally:
+        _updating.release()
+
+
+def _bring_up_to_date(
+    session_factory: sessionmaker[Session], storage: DocumentStorage, listing_id: uuid.UUID
+) -> None:
+    with session_factory() as db:
+        course_ids = db.scalars(
+            select(Course.id)
+            .join(MarketplaceListing, MarketplaceListing.id == Course.marketplace_listing_id)
+            .where(MarketplaceListing.id == listing_id, _BEHIND)
+        ).all()
+    failed = 0
+    for course_id in course_ids:
+        try:
+            # Kept in memory across the saves in between: read once per course.
+            with session_factory(expire_on_commit=False) as db:
+                course, listing = db.get(Course, course_id), db.get(MarketplaceListing, listing_id)
+                if course is None or listing is None:
+                    continue  # removed meanwhile
+                attempt = (course_id, listing.version)
+                if _attempts[attempt] >= MAX_ATTEMPTS:
+                    failed += 1
+                    continue
+                _attempts[attempt] += 1
+                _sync(db, storage, course, listing, pause=_save_and_pause)
+                db.commit()
+                del _attempts[attempt]
+            # Questions the author removed went, with the drawings answered to them.
+            drawings.sweep_job(session_factory, storage, course_id)
+        except Exception:
+            failed += 1
+            logger.exception("marketplace update failed course=%s", course_id)
+    if failed:
+        return  # the drawings of the old version are still needed
+    with session_factory() as db:
+        version = db.scalar(
+            select(MarketplaceListing.version).where(MarketplaceListing.id == listing_id)
+        )
+    _delete_old_drawings(storage, listing_id, version or 0)
+
+
+def _save_and_pause(db: Session) -> None:
+    db.commit()
+    time.sleep(SYNC_PAUSE_SECONDS)
+
+
+def _delete_old_drawings(storage: DocumentStorage, listing_id: uuid.UUID, version: int) -> None:
+    """Those of versions before `version`; a later one may be being published right now."""
+    prefix = f"marketplace/{listing_id}/"
+    for stored in storage.list(prefix):
+        folder = stored.key.removeprefix(prefix).split("/")[0]
+        if folder[1:].isdigit() and int(folder[1:]) < version:
+            storage.delete(stored.key)
 
 
 def _sync(
-    db: Session, storage: DocumentStorage, course: Course, listing: MarketplaceListing
+    db: Session,
+    storage: DocumentStorage,
+    course: Course,
+    listing: MarketplaceListing,
+    pause: Callable[[Session], None] | None = None,
 ) -> None:
     """Makes the course's content the listing's current version. Rows are matched by origin_key:
     a matched row is updated in place (the user's study stays), a new one is added, a row the
-    author removed goes. Questions are updated in place by position, so answers stay attached."""
+    author removed goes. Questions are updated in place by position, so answers stay attached.
+    `pause` is called every SYNC_BATCH questions; the version is written last, so a course left
+    half-way is recognised and done again."""
+    done = 0
+    contents: list[tuple[Concept, list[dict[str, Any]]]] = []
     with syncing(db):
         course.title = listing.title
         course.description = listing.description[:2000]
         course.language = listing.language
-        course.marketplace_version = listing.version
         chapters = {r.origin_key: r for r in _rows(db, Chapter, course.id)}
         topics = {r.origin_key: r for r in _rows(db, Topic, course.id)}
         concepts = {r.origin_key: r for r in _rows(db, Concept, course.id)}
@@ -933,18 +1026,16 @@ def _sync(
                     concept.title = k_data["title"]
                     concept.description = k_data["description"]
                     concept.order = k_order
-                    db.flush()
-                    for i_order, i_data in enumerate(k_data["items"]):
-                        _sync_item(
-                            db,
-                            storage,
-                            listing,
-                            concept,
-                            items.pop(i_data["key"], None),
-                            i_data,
-                            i_order,
-                        )
+                    contents.append((concept, k_data["items"]))
 
+        db.flush()  # the structure first: questions refer to it
+        for concept, wanted in contents:
+            for i_order, i_data in enumerate(wanted):
+                item = items.pop(i_data["key"], None)
+                _sync_item(db, storage, listing, concept, item, i_data, i_order)
+                done += 1
+                if pause is not None and done % SYNC_BATCH == 0:
+                    pause(db)
         db.flush()
         # What the author removed, deepest first (each level's rows may have moved elsewhere).
         for leftovers in (items, concepts, topics, chapters):
@@ -955,6 +1046,8 @@ def _sync(
                     storage.delete(drawings.question_image_key(row))
                 db.delete(row)
             db.flush()
+        course.marketplace_version = listing.version
+        db.flush()
 
 
 def _sync_item(
@@ -967,7 +1060,7 @@ def _sync_item(
     order: int,
 ) -> None:
     if item is None:
-        item = new_item(db, concept, _item_create(data), order=order)
+        item = new_item(db, concept, _item_create(data), order=order, flush=False)
         item.origin_key = data["key"]
         item.origin_priority = data["priority"]
     else:
