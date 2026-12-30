@@ -1,7 +1,7 @@
 import { courseProgressKey, dashboardKey, homeKey, weakSpotsKey } from "../../api/queryKeys";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { Schemas } from "../../api/client";
 import { courses } from "../../api/endpoints";
 import { XpIcon } from "../../app/AppShell";
@@ -42,9 +42,15 @@ export function sessionRequestFrom(params: URLSearchParams): Schemas["SessionCre
 /**
  * A focused study session (docs/PROJECT_SPEC.md §65): one question at a time, then the backend's
  * evaluation, with the source material beside it. Keyboard: Ctrl/⌘+Enter submits, Enter
- * continues, 1–4 grade when a grade is needed.
+ * continues, 1–4 grade when a grade is needed; at the end Enter goes to the dashboard and
+ * Ctrl/⌘+Enter to what comes next.
  */
 export function StudyPage() {
+  // Going on from a finished session to another one is a new page, though the route is the same.
+  return <StudySession key={useLocation().key} />;
+}
+
+function StudySession() {
   const { t } = useI18n();
   const { courseId = "" } = useParams();
   const [searchParams] = useSearchParams();
@@ -89,11 +95,11 @@ export function StudyPage() {
     void queryClient.invalidateQueries({ queryKey: weakSpotsKey(courseId) });
   }, [graded, queryClient, courseId]);
 
-  const close = async () => {
+  const close = async (to: string) => {
     // A consolidation batch stays open so it can be resumed exactly where it stopped.
     if (!consolidating) await s.end();
     void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-    navigate(`/courses/${courseId}`);
+    navigate(to);
   };
 
   const card = "card" in s.phase ? s.phase.card : null;
@@ -139,7 +145,7 @@ export function StudyPage() {
               <Icon name="list" size={16} /> <span>{t("queue.open", { n: s.session.total - s.session.position })}</span>
             </button>
           )}
-          <button type="button" className="study-end" onClick={() => void close()}>
+          <button type="button" className="study-end" onClick={() => void close(`/courses/${courseId}`)}>
             {consolidating ? t("study.leaveResume") : t("study.end")}
           </button>
         </div>
@@ -164,7 +170,7 @@ export function StudyPage() {
             openConcept={openConcept}
             courseId={courseId}
             language={recognitionLanguage(course.data?.language)}
-            onClose={() => void close()}
+            onClose={() => void close("/")}
           />
         </main>
         {source && <SourcePanel source={source} onClose={() => setSource(null)} />}

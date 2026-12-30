@@ -115,7 +115,10 @@ This is not the phone UI stretched out.
   and after grading "Correct · +15 XP · Hint used". A consolidation batch is resumed by URL
   (`/study/:courseId?session=…`) and "Leave (resume later)" keeps it open.
 - **Keyboard:** Ctrl/⌘+Enter submits an answer; Enter continues (or starts recall from a LEARN
-  introduction); 1–4 give Again/Hard/Good/Easy when a grade is needed or when disputing one.
+  introduction), and so does Ctrl/⌘+Enter on a result. On the last screen of a set Enter is "Done",
+  which goes to the dashboard, and Ctrl/⌘+Enter goes on: after new questions to the rest of the
+  concept or the course's next one, after a review to the next due questions (this course first,
+  then the one with most due); with nothing left it is the same as "Done". 1–4 give Again/Hard/Good/Easy when a grade is needed or when disputing one.
   All controls are real buttons, links and labelled fields.
 
 - **Updates:** the service worker opens the kept copy of the app when the server is slow, and a tab
