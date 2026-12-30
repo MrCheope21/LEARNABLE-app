@@ -9,6 +9,9 @@ random order drawn each time the question is shown (the result keeps that order 
 letters); which are correct is never sent before answering. The letter on screen (A-H) or its
 number (1-8) picks an option, Ctrl/⌘+Enter sends the answer.
 
+The concept page (where a concept is activated) and the question list label every question as
+open or multiple choice (`web/src/components/FormatBadge.tsx`).
+
 ## Grading, without AI
 
 `POST /review-sessions/{id}/answers {question_formulation_id, choices: [positions]}`. The server

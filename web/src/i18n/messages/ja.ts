@@ -1323,6 +1323,7 @@ export const ja: Messages = {
   "choice.right": "正解！",
   "choice.rightAnswer": "正解",
   "choice.badge": "選択式",
+  "choice.openBadge": "記述式",
   "choice.editorTitle": "選択式",
   "choice.enable": "選択肢から選んで答える",
   "choice.editorHint": "選択肢は 2〜8 個。正しいもの（複数可）にチェックします。順番は毎回入れ替わり、AI を使わずに採点されます。",

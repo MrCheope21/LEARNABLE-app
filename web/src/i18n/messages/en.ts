@@ -1323,6 +1323,7 @@ export const en = {
   "choice.right": "Right!",
   "choice.rightAnswer": "Correct answer",
   "choice.badge": "Multiple choice",
+  "choice.openBadge": "Open question",
   "choice.editorTitle": "Multiple choice",
   "choice.enable": "Answered by picking among options",
   "choice.editorHint": "2 to 8 options; tick the right one (or the right ones). They are shown in a different order each time, and checked without AI.",

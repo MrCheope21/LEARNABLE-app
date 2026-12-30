@@ -1324,6 +1324,7 @@ export const hi: Messages = {
   "choice.right": "सही!",
   "choice.rightAnswer": "सही उत्तर",
   "choice.badge": "बहुविकल्पी",
+  "choice.openBadge": "खुला प्रश्न",
   "choice.editorTitle": "बहुविकल्पी",
   "choice.enable": "विकल्पों में से चुनकर उत्तर दिया जाता है",
   "choice.editorHint": "2 से 8 विकल्प; सही (या सही वाले) पर निशान लगाएँ। ये अलग क्रम में दिखते हैं और AI के बिना जाँचे जाते हैं।",

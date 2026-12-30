@@ -1,6 +1,7 @@
 import { memo } from "react";
 import type { Schemas } from "../../api/client";
 import { useReadOnlyCourse } from "../../components/CourseAccess";
+import { FormatBadge } from "../../components/FormatBadge";
 import { Icon } from "../../components/Icon";
 import { PriorityBadge, PrioritySelect } from "../../components/PriorityBadge";
 import { useLabels } from "../../components/useLabels";
@@ -50,7 +51,7 @@ export const QuestionRow = memo(function QuestionRow({
       <div className="question-text">
         <span>
           {first} <PriorityBadge priority={item.priority} />
-          {item.answer_format === "CHOICE" && <span className="pill">{t("choice.badge")}</span>}
+          <FormatBadge format={item.answer_format} />
         </span>
         <span className="hint">
           {others > 0 && `${t(others === 1 ? "q.otherWordings.one" : "q.otherWordings.other", { n: others })} · `}

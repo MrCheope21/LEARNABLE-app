@@ -1324,6 +1324,7 @@ export const ar: Messages = {
   "choice.right": "صحيح!",
   "choice.rightAnswer": "الإجابة الصحيحة",
   "choice.badge": "اختيار من متعدد",
+  "choice.openBadge": "سؤال مفتوح",
   "choice.editorTitle": "اختيار من متعدد",
   "choice.enable": "يُجاب عنه باختيار من بين خيارات",
   "choice.editorHint": "من 2 إلى 8 خيارات؛ ضع علامة على الصحيح (أو الصحيحة). تُعرض بترتيب مختلف ويُتحقق منها دون ذكاء اصطناعي.",
