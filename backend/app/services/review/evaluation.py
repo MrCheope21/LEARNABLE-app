@@ -49,6 +49,7 @@ def evaluate(
         base.error_message = _NOT_CONFIGURED
         return base
     language = _language(db, item)
+    passages = item_passages(db, item)
     try:
         if answer.drawing_type is not None:
             result = provider.evaluate_drawing(
@@ -62,7 +63,7 @@ def evaluate(
                     objective=item.objective,
                     expected_knowledge=item.expected_knowledge,
                     essential_points=list(item.essential_points),
-                    passages=item_passages(db, item),
+                    passages=passages,
                     answer=answer.text,
                     user_argument=argument,
                 )
@@ -88,7 +89,11 @@ def evaluate(
     base.missing_points = list(out.missing_points)
     base.misconceptions = list(out.misconceptions)
     base.source_corrections = list(out.source_corrections)
-    base.context_sufficient = out.context_sufficient
+    # Without passages the reference answer is the authority, and the item has one: a model that
+    # still reports the material as insufficient must not leave the grade to the student.
+    base.context_sufficient = out.context_sufficient or (
+        answer.drawing_type is None and not passages and bool(item.expected_knowledge.strip())
+    )
     base.feedback = out.feedback
     base.gap = out.gap.strip()
     base.ai_provider = info.provider[:50]
