@@ -11,6 +11,7 @@ import { useLabels } from "../../components/useLabels";
 import { useI18n } from "../../i18n";
 import { categoryIcon } from "./labels";
 import { Reviews } from "./Reviews";
+import { MathText } from "../../components/MathText";
 
 /**
  * A course's marketplace page, as its author wrote it: what it covers, who it's for, what you'll
@@ -207,7 +208,7 @@ export function ListingPage() {
                           {item.question}
                           <span className={`pill priority priority-${item.priority}`}>{priorityLabel[item.priority]}</span>
                         </summary>
-                        <p className="reading">{item.answer}</p>
+                        <p className="reading"><MathText text={item.answer} /></p>
                       </details>
                     </li>
                   ))}

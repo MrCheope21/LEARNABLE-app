@@ -21,6 +21,8 @@ export default defineConfig({
   },
   build: {
     sourcemap: true,
+    // Never put a font inside the CSS: the Content-Security-Policy only allows font files.
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf)$/.test(file) ? false : undefined),
   },
   test: {
     environment: "jsdom",

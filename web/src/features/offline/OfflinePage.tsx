@@ -6,6 +6,7 @@ import { useI18n } from "../../i18n";
 import { useOffline } from "../../pwa";
 import { ChoicePicker, drawOrder, LETTERS } from "../study/ChoicePicker";
 import { answeredIds, enqueue, packs, queue, subscribe, sync } from "./store";
+import { MathText } from "../../components/MathText";
 
 type Outcome = Schemas["ReviewOutcome"];
 const OUTCOMES: Outcome[] = ["AGAIN", "HARD", "GOOD", "EASY"];
@@ -132,7 +133,7 @@ export function OfflinePage() {
               )}
               <div className="reference">
                 <h3>{t("study.reference")}</h3>
-                <p className="reading">{card.expected_knowledge}</p>
+                <p className="reading"><MathText text={card.expected_knowledge} /></p>
                 {card.essential_points.length > 0 && (
                   <ul>
                     {card.essential_points.map((point, i) => (

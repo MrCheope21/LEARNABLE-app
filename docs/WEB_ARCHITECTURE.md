@@ -124,6 +124,14 @@ This is not the phone UI stretched out.
   minutes) and loads it the next time another page is opened, before that page starts
   (`src/app/update.tsx`, `public/sw.js`).
 
+### Formulas
+
+Reference answers may hold LaTeX: `$$…$$` for a formula on its own line, `\(…\)` within a sentence (a
+single `$` is always money). `components/MathText.tsx` finds them and `components/Formula.tsx` typesets
+them with KaTeX, which is a chunk of its own, downloaded only where there is a formula. On a phone a long
+formula wraps after "=" or "+"; keep one formula per `$$` pair. Fonts stay separate files, because the
+Content-Security-Policy doesn't allow fonts inside the CSS.
+
 ## 6. Secrets: nothing server-side reaches the browser
 
 Anything in the bundle is public. So:

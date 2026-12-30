@@ -258,6 +258,10 @@ label { display: grid; gap: 0.3rem; font-weight: 500; }
 .study-main .card { display: grid; gap: 0.8rem; }
 .question { font-size: 1.35rem; }
 .reading { font-size: 1.05rem; line-height: 1.65; white-space: pre-wrap; }
+/* A long formula scrolls in its own box: it never widens the page (width 0, then the parent's). */
+.formula-block { display: block; width: 0; min-width: 100%; padding: 0.3rem 0; overflow-x: auto; overflow-y: hidden; }
+.formula-block .katex .base { margin: 0.25rem 0; }
+@media (max-width: 600px) { .formula-block .katex { font-size: 1.05em; } }
 .your-answer { background: var(--surface-2); border-radius: 8px; padding: 0.6rem 0.9rem; }
 .your-answer p { margin: 0; white-space: pre-wrap; }
 .outcome { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }

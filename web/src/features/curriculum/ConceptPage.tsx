@@ -20,6 +20,7 @@ import { useI18n } from "../../i18n";
 import type { MessageKey } from "../../i18n/messages/en";
 import { Breadcrumbs, ConsolidatePanel } from "./Consolidate";
 import { refreshTitles } from "./CourseLayout";
+import { MathText } from "../../components/MathText";
 
 /** Polling interval while the backend generates Learning Items. Exported for tests. */
 export const GENERATION_POLL_MS = { value: 1500 };
@@ -239,7 +240,7 @@ function ItemList({ items, conceptId, courseId }: { items: Schemas["LearningItem
               <FormatBadge format={item.answer_format} />
             </div>
             {item.objective && <p className="hint">{item.objective}</p>}
-            <p className="reading">{item.expected_knowledge}</p>
+            <p className="reading"><MathText text={item.expected_knowledge} /></p>
             {item.essential_points.length > 0 && (
               <ul className="key-points">
                 {item.essential_points.map((point, index) => (
