@@ -462,6 +462,8 @@ def _next_step(
     3. continue new learning (the most recently studied course with something to learn);
     4. a course with no material yet: set it up (the most recently created);
     5. no course yet: create one; otherwise all caught up."""
+    if not cards:
+        return NextStep(kind="create_course")
     # Courses put away (paused or archived) are out of the recommendation.
     cards = [c for c in cards if c.archived_at is None and not c.paused]
     titles = {c.id: c.title for c in cards}
@@ -503,8 +505,6 @@ def _next_step(
     if empty:
         newest = max(empty, key=lambda c: _aware(c.created_at))
         return NextStep(kind="setup_course", course_id=newest.id, course_title=newest.title)
-    if not cards:
-        return NextStep(kind="create_course")
     return NextStep(kind="all_caught_up")
 
 

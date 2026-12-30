@@ -40,7 +40,6 @@ from app.schemas.progress import ExamDate
 from app.services.courses import service
 from app.services.documents.service import delete_course_files
 from app.services.learning import service as learning_service
-from app.services.quota import GENERATION, ai_quota
 from app.storage.documents import DocumentStorage, get_document_storage
 
 router = APIRouter(tags=["courses"])
@@ -258,7 +257,7 @@ def mark_concept_studied(
 @router.post(
     "/concepts/{concept_id}/activate",
     response_model=ConceptRead,
-    dependencies=[Depends(per_user("activate", 200, 3600)), Depends(ai_quota(GENERATION))],
+    dependencies=[Depends(per_user("activate", 200, 3600))],
 )
 def activate_concept(
     concept_id: uuid.UUID,
@@ -272,7 +271,7 @@ def activate_concept(
     """Activating a Concept with sources and no Learning Items yet also starts generating them
     in the background (`item_generation_status: GENERATING`)."""
     concept = service.transition_concept(db, user.id, concept_id, "activate")
-    started_with = learning_service.start_generation_on_activation(db, provider, concept)
+    started_with = learning_service.start_generation_on_activation(db, provider, user, concept)
     if started_with is not None:
         background_tasks.add_task(
             learning_service.generate_items,
