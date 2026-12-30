@@ -176,6 +176,8 @@ describe("question manager", () => {
     const edit = await screen.findAllByRole("button", { name: "Edit" });
     await user.click(edit[0]!);
     const form = screen.getByRole("form", { name: "Edit question" });
+    // Every priority a question can have, or saving would quietly change it.
+    expect(within(within(form).getByLabelText("Priority")).getAllByRole("option").map((o) => (o as HTMLOptionElement).value)).toEqual(["1", "2", "3", "4", "5"]);
     const wording = within(form).getByLabelText("Wording 1");
     await user.clear(wording);
     await user.type(wording, "Definisci il mutuo.");

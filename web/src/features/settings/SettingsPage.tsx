@@ -11,6 +11,7 @@ import { ErrorBanner, QueryState } from "../../components/QueryState";
 import { Icon } from "../../components/Icon";
 import { currentPush, isStandalone, platform, pushSupported, subscribePush, useInstallPrompt } from "../../pwa";
 import { getTheme, setTheme, type Theme } from "../../theme";
+import * as offlineStore from "../offline/store";
 import { LANGUAGES, useI18n, type Language } from "../../i18n";
 
 type User = Schemas["UserRead"];
@@ -503,7 +504,12 @@ function DeleteAccount() {
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");
   const id = useId();
-  const remove = useMutation({ mutationFn: () => auth.deleteAccount(password), onSuccess: signOut });
+  const remove = useMutation({ mutationFn: () => auth.deleteAccount(password),
+    onSuccess: () => {
+      offlineStore.discardAnswers();
+      signOut();
+    },
+  });
   if (!open) {
     return (
       <div>

@@ -3,6 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { SESSION_EXPIRED_EVENT, tokenStore, type Schemas } from "../api/client";
 import { auth, deviceTimezone } from "../api/endpoints";
 import { drafts } from "../features/study/drafts";
+import * as offlineStore from "../features/offline/store";
+import { renewSignIn } from "../api/token";
 
 interface AuthState {
   isSignedIn: boolean;
@@ -18,8 +20,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isSignedIn, setSignedIn] = useState(() => tokenStore.get() !== null);
 
   const signOut = useCallback(() => {
+    // Nothing from one account may survive into the next session: downloaded courses, cached
+    // data and drafts. (Offline answers not sent yet wait for their owner, unseen by others.)
+    offlineStore.forgetAll();
     tokenStore.clear();
-    // Nothing from one account may survive into the next session: cached data and drafts.
     queryClient.clear();
     drafts.clearAll();
     setSignedIn(false);
@@ -33,6 +37,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener(SESSION_EXPIRED_EVENT, expired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
   }, [queryClient]);
+
+  // Writing a long answer sends nothing to the server, but it is using the app.
+  useEffect(() => {
+    if (!isSignedIn) return;
+    const active = () => void renewSignIn();
+    window.addEventListener("keydown", active);
+    window.addEventListener("pointerdown", active);
+    return () => {
+      window.removeEventListener("keydown", active);
+      window.removeEventListener("pointerdown", active);
+    };
+  }, [isSignedIn]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const token = await auth.login({ email, password });

@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { tokenStore } from "../../api/client";
 import { mockApi, ok } from "../../test/mockApi";
 import { renderApp } from "../../test/render";
 import * as store from "./store";
@@ -53,5 +54,49 @@ describe("offline review", () => {
     expect(sent?.body).toMatchObject({
       answers: [{ learning_item_id: "i1", question_formulation_id: "q-i1", text: "money lent", outcome: "GOOD" }],
     });
+  });
+
+  const tokenOf = (sub: string) => `h.${btoa(JSON.stringify({ sub, iat: 0, exp: 3600 }))}.s`;
+  const backend = () =>
+    mockApi([
+      ["GET", /\/courses\/c1\/offline-pack$/, ok(pack)],
+      ["POST", /\/courses\/c1\/offline-sync$/, ok({ applied: 1, skipped: 0 })],
+    ]);
+  const answered = { course_id: "c1", learning_item_id: "i1", question_formulation_id: "q-i1", text: "mine", outcome: "GOOD" as const };
+
+  it("keeps one account's courses and answers from the next person on the device", async () => {
+    const { requests } = backend();
+    tokenStore.set(tokenOf("ada"));
+    await store.download("c1");
+    store.enqueue(answered);
+
+    tokenStore.set(tokenOf("bob"));
+    expect(store.packOf("c1")).toBeNull();
+    expect(store.queue()).toEqual([]);
+    expect(await store.sync()).toBe(0);
+    expect(requests.some((r) => r.path.endsWith("/offline-sync"))).toBe(false);
+
+    // Nothing was lost: they go out when their owner is back.
+    tokenStore.set(tokenOf("ada"));
+    expect(store.queue()).toHaveLength(1);
+    expect(await store.sync()).toBe(1);
+    expect(store.queue()).toEqual([]);
+  });
+
+  it("takes the downloaded courses off the device on signing out, never an answer still to be sent", async () => {
+    backend();
+    tokenStore.set(tokenOf("ada"));
+    await store.download("c1");
+    store.enqueue(answered);
+    store.forgetAll();
+    expect(store.packs()).toEqual({});
+    expect(localStorage.getItem("recallable.offline.packs")).not.toContain("Diritto bancario");
+    expect(store.queue()).toHaveLength(1);
+  });
+
+  it("keeps what was downloaded before accounts were told apart", () => {
+    localStorage.setItem("recallable.offline.packs", JSON.stringify({ c1: pack }));
+    tokenStore.set(tokenOf("ada"));
+    expect(store.packOf("c1")?.title).toBe("Diritto bancario");
   });
 });

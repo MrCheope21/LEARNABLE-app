@@ -72,6 +72,9 @@ class Settings(BaseSettings):
     # Required, no default: a server must never run with a guessable JWT signing key.
     auth_secret: SecretStr
     auth_access_token_expire_minutes: int = Field(default=60, gt=0)
+    # The app renews its token while it is used (POST /auth/refresh), up to this many days from
+    # the sign-in: then the password is asked again.
+    auth_session_max_days: int = Field(default=30, gt=0)
     # Where the web app is served: password reset links point here.
     # On Render, the service's own public address (RENDER_EXTERNAL_URL) unless PUBLIC_APP_URL
     # says otherwise: the web app is served from the same origin there.
