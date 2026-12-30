@@ -16,6 +16,7 @@ from app.models.enums import (
 )
 from app.models.learning import LearningItem, ReviewState
 from app.models.review import ReviewSession
+from app.models.rewards import HintReveal
 from app.schemas.review import (
     QueueItem,
     ReviewQueue,
@@ -137,6 +138,29 @@ def pick(db: Session, user_id: uuid.UUID, session_id: uuid.UUID, item_id: uuid.U
     wanted = str(item_id)
     if wanted not in remaining:
         raise NotFoundError("That question isn't left in this session")
-    remaining.remove(wanted)
+    offset = remaining.index(wanted)
+    remaining.pop(offset)
     session.item_ids = [*session.item_ids[: session.position], wanted, *remaining]
+    _move_help(db, session, session.position + offset)
     return card_of(db, session)
+
+
+def _move_help(db: Session, session: ReviewSession, picked_slot: int) -> None:
+    """The help already shown follows its question: the picked one comes first, those before it
+    go one slot down."""
+    first = session.position
+    shown = db.scalars(
+        select(HintReveal).where(
+            HintReveal.session_id == session.id, HintReveal.slot.between(first, picked_slot)
+        )
+    ).all()
+    if picked_slot == first or not shown:
+        return
+    moved = {row: first if row.slot == picked_slot else row.slot + 1 for row in shown}
+    # Out of the way first: a slot holds one row at a time.
+    for row in shown:
+        row.slot = -1 - row.slot
+    db.flush()
+    for row, slot in moved.items():
+        row.slot = slot
+    db.flush()

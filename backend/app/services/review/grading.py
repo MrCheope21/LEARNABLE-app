@@ -18,7 +18,7 @@ from app.models.review import Answer, ReviewSession
 from app.models.user import User
 from app.services.review import progress
 from app.services.review.schedule import apply_schedule
-from app.services.review.session_state import commit_keeping_loaded, current_item
+from app.services.review.session_state import commit_keeping_loaded, current_item, still_due
 from app.services.rewards import service as rewards
 from app.services.scheduling.policy import Transition
 
@@ -55,6 +55,8 @@ def apply_outcome(
     answer.finalized_at = now
     state_before, due_before = item.review_state.state, item.review_state.due_at
     level_before = item.review_state.level
+    # Before the schedule moves: a reviewed item is no longer the current one.
+    current = current_item(db, session)
     transition = None
     if session.affects_schedule and _moves_schedule(db, session, item, answer, outcome):
         transition = apply_schedule(db, item, answer, outcome, session.intent)
@@ -77,7 +79,6 @@ def apply_outcome(
             level=level_before,
             self_grade=outcome if classification is None else None,
         )
-    current = current_item(db, session)
     if current is not None and current.id == item.id:
         if _comes_back(db, session, item, answer, outcome, transition):
             # Not done with it yet: ask again after the rest of the session.
@@ -100,6 +101,9 @@ def _moves_schedule(
     through the policy (process_learning), so the item starts at level 1 (4 hours) at most, like
     any first success. Until then it stays NEW; the answers before are kept as answers. An
     answer given with help never counts among the three."""
+    if session.intent is SessionIntent.SCHEDULED_REVIEW:
+        # Reviewed on another device while this answer waited for its grade: that one counts.
+        return still_due(item)
     if session.intent is not SessionIntent.CONSOLIDATION:
         return True
     return (
