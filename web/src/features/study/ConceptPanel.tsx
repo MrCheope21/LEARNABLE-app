@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { concepts } from "../../api/endpoints";
 import { QueryState } from "../../components/QueryState";
 import { useI18n } from "../../i18n";
+import { MathText } from "../../components/MathText";
 
 /**
  * "Study this concept" beside the question: everything the concept teaches (each learning item's
@@ -48,7 +49,7 @@ export function ConceptPanel({
             {list.map((item) => (
               <li key={item.id}>
                 <strong>{item.title}</strong>
-                <p className="reading">{item.expected_knowledge}</p>
+                <p className="reading"><MathText text={item.expected_knowledge} /></p>
                 {item.essential_points.length > 0 && (
                   <ul>
                     {item.essential_points.map((point, index) => (

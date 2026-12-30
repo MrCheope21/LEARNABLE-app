@@ -20,6 +20,7 @@ import { Answer } from "./AnswerCard";
 import { Result } from "./ResultCard";
 import { Finished } from "./SessionDone";
 import { Points, Sources, ReferenceDrawing } from "./CardParts";
+import { MathText } from "../../components/MathText";
 
 /** Builds the session request from the URL: /study/:courseId?intent=…&mode=…&concepts=a,b */
 export function sessionRequestFrom(params: URLSearchParams): Schemas["SessionCreate"] {
@@ -284,7 +285,7 @@ function Introduction({
       {intro.drawing && (
         <ReferenceDrawing itemId={card.learning_item_id} />
       )}
-      <p className="reading">{intro.expected_knowledge}</p>
+      <p className="reading"><MathText text={intro.expected_knowledge} /></p>
       {intro.essential_points.length > 0 && <Points title={t("study.keyPoints")} points={intro.essential_points} />}
       <Sources sources={intro.sources} openSource={openSource} />
       <button ref={ready} type="button" className="primary large" onClick={onReady}>

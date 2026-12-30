@@ -14,6 +14,7 @@ import { EvaluationView, GapLine } from "./EvaluationView";
 import { type AnswerView, type Card } from "./useStudySession";
 import type { Session } from "./useStudySession";
 import { Points, Sources, QuestionImage, ReferenceDrawing } from "./CardParts";
+import { MathText } from "../../components/MathText";
 
 export function Result({
   card,
@@ -164,7 +165,7 @@ export function Result({
       {/* 4. The reference answer: open when it's needed, a tap away otherwise. */}
       <details className="reference" open={!outcome || outcome === "AGAIN" || repeating}>
         <summary>{t("study.referenceSummary")}</summary>
-        <p className="reading">{result.reference.expected_knowledge}</p>
+        <p className="reading"><MathText text={result.reference.expected_knowledge} /></p>
         {result.reference.essential_points.length > 0 && (
           <Points title={t("study.keyPoints")} points={result.reference.essential_points} />
         )}
