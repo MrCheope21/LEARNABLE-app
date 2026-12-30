@@ -212,7 +212,7 @@
   .study-body { padding: 0.75rem 12px 1rem; padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .study-main .card { --card-pad: 1rem; padding: 1rem; }
   .study-main .card.result { padding-top: 0; padding-bottom: 1rem; }
-  .composer-submit kbd, .result-continue kbd, .grade kbd { display: none; }
+  .composer-submit kbd, .result-continue kbd, .finish-actions kbd, .grade kbd { display: none; }
   .composer-bar .mic { font-size: 0.9rem; }
   .composer textarea { font-size: 1rem; min-height: 9rem; }
   .help-chip { flex: 1 1 auto; justify-content: center; }

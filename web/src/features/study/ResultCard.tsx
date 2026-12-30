@@ -55,6 +55,12 @@ export function Result({
       }
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT")) return;
+      // Ctrl/⌘+Enter goes on to the next question, like Enter on "Continue".
+      if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !gradeMode && !repeating) {
+        event.preventDefault(); // not also a click on the focused button
+        if (!s.working) void s.loadNext();
+        return;
+      }
       if (gradeMode && ["1", "2", "3", "4"].includes(event.key)) {
         const grade = userGrades[Number(event.key) - 1];
         if (grade) {
@@ -66,7 +72,7 @@ export function Result({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [gradeMode, s]);
+  }, [gradeMode, repeating, s]);
 
   const evaluation = result.evaluation;
   const outcome = result.final_outcome;
